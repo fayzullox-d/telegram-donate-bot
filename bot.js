@@ -18,7 +18,7 @@ const {
   RCON_PASSWORD = "",
   RCON_RETRIES = "2",
   RCON_TOKEN_CMD = "points give {nick} {amount}",
-  RCON_CASE_CMD = "articase givekey donate {nick} {amount}",
+  RCON_CASE_CMD = "articases givekey donate {nick} {amount}",
   RCON_UNBAN_CMD = "unban {nick}",
   RCON_RANK_PERM_CMD = "lp user {nick} parent add {group}",
   RCON_RANK_TEMP_CMD = "lp user {nick} parent addtemp {group} 30d",
