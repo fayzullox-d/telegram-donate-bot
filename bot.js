@@ -86,7 +86,8 @@ function buildCommand(productKey, nick) {
   if (productKey === "unban") {
     return RCON_UNBAN_CMD.replaceAll("{nick}", nick).trim();
   }
-  return RCON_RANK_CMD.replaceAll("{nick}", nick)
+  return RCON_RANK_CMD
+    .replaceAll("{nick}", nick)
     .replaceAll("{group}", item.group)
     .trim();
 }
@@ -130,16 +131,13 @@ function saveStore(data) {
 
 const store = loadStore();
 const userState = new Map();
-const userLocks = new Map();
+const locks = new Map();
 
-function runUserLock(userId, fn) {
-  const key = String(userId);
-  const prev = userLocks.get(key) || Promise.resolve();
+function runLock(key, fn) {
+  const k = String(key);
+  const prev = locks.get(k) || Promise.resolve();
   const next = prev.then(fn, fn);
-  userLocks.set(
-    key,
-    next.catch(() => {}),
-  );
+  locks.set(k, next.catch(() => {}));
   return next;
 }
 
@@ -271,14 +269,11 @@ async function notifyAdminsPhoto(telegram, fileId, extra = {}) {
 const bot = new Telegraf(BOT_TOKEN, { handlerTimeout: 15000 });
 
 bot.catch((err, ctx) => {
-  console.error(
-    `Bot error [${ctx?.updateType || "unknown"}]:`,
-    err?.message || err,
-  );
+  console.error(`Bot error [${ctx?.updateType || "unknown"}]:`, err?.message || err);
 });
 
 bot.start(async (ctx) => {
-  await runUserLock(ctx.from.id, async () => {
+  await runLock(`u_${ctx.from.id}`, async () => {
     ensureUser(ctx.from);
     userState.delete(ctx.from.id);
     await ctx.reply(
@@ -295,7 +290,7 @@ bot.hears("⬅️ Bekor qilish", async (ctx) => {
 });
 
 bot.hears("💰 Balansni ko'rish", async (ctx) => {
-  await runUserLock(ctx.from.id, async () => {
+  await runLock(`u_${ctx.from.id}`, async () => {
     const user = ensureUser(ctx.from);
     const label = user.username || `ID: ${ctx.from.id}`;
     await ctx.reply(
@@ -377,7 +372,7 @@ const buyPattern = new RegExp(`^buy_(${Object.keys(PRODUCTS).join("|")})$`);
 bot.action(buyPattern, async (ctx) => {
   const key = ctx.match[1];
   const item = PRODUCTS[key];
-  await runUserLock(ctx.from.id, async () => {
+  await runLock(`u_${ctx.from.id}`, async () => {
     const user = ensureUser(ctx.from);
     if (Number(user.balance || 0) < item.price) {
       await ctx
@@ -409,7 +404,7 @@ bot.on("text", async (ctx) => {
   const state = userState.get(ctx.from.id);
   if (!state) return;
 
-  await runUserLock(ctx.from.id, async () => {
+  await runLock(`u_${ctx.from.id}`, async () => {
     const user = ensureUser(ctx.from);
     const uid = String(ctx.from.id);
 
@@ -500,8 +495,9 @@ bot.on("text", async (ctx) => {
         return ctx.reply("❌ Balans yetarli emas.", mainMenu());
       }
 
+      // Muhim: balansni HALI yechmaymiz — avval admin tasdiqlaydi
       const orderId = `p_${ctx.from.id}_${Date.now()}`;
-      user.balance = Number(user.balance || 0) - item.price;
+      const command = buildCommand(state.productKey, text);
 
       store.purchases[orderId] = {
         userId: ctx.from.id,
@@ -515,58 +511,32 @@ bot.on("text", async (ctx) => {
       await saveStore(store);
       userState.delete(ctx.from.id);
 
-      const command = buildCommand(state.productKey, text);
-      try {
-        const resp = await sendRconCommand(command);
-        store.purchases[orderId].status = "delivered";
-        store.purchases[orderId].deliveredAt = new Date().toISOString();
-        await saveStore(store);
+      await notifyAdmins(
+        ctx.telegram,
+        `🛒 <b>Yangi xarid (Admin tasdig'i kutmoqda)</b>\n` +
+          `Buyurtma: <code>${escapeHtml(orderId)}</code>\n` +
+          `ID: <code>${ctx.from.id}</code>\n` +
+          `User: ${escapeHtml(user.username || "yo'q")}\n` +
+          `Balansi: <b>${escapeHtml(formatSum(user.balance))}</b>\n` +
+          `Nik: <b>${escapeHtml(text)}</b>\n` +
+          `Mahsulot: <b>${escapeHtml(item.title)}</b> (${escapeHtml(formatSum(item.price))})\n` +
+          `Buyruq: <code>${escapeHtml(command)}</code>`,
+        {
+          parse_mode: "HTML",
+          ...Markup.inlineKeyboard([
+            [
+              Markup.button.callback("Tasdiqlash", `p_ok_${orderId}`),
+              Markup.button.callback("Rad etish", `p_no_${orderId}`),
+            ],
+          ]),
+        },
+      );
 
-        await notifyAdmins(
-          ctx.telegram,
-          `✅ <b>Xarid bajarildi (RCON)</b>\n` +
-            `ID: <code>${ctx.from.id}</code>\n` +
-            `User: ${escapeHtml(user.username || "yo'q")}\n` +
-            `Nik: <b>${escapeHtml(text)}</b>\n` +
-            `Mahsulot: <b>${escapeHtml(item.title)}</b> (${escapeHtml(formatSum(item.price))})\n` +
-            `RCON: <code>${escapeHtml(resp || "OK")}</code>`,
-          { parse_mode: "HTML" },
-        );
-
-        return ctx.reply(
-          `🎉 Tabriklaymiz! <b>${escapeHtml(item.title)}</b> <b>${escapeHtml(text)}</b> nikiga berildi.\n` +
-            `💰 Qolgan balans: <b>${escapeHtml(formatSum(user.balance))}</b>`,
-          { parse_mode: "HTML", ...mainMenu() },
-        );
-      } catch (err) {
-        console.error("RCON error:", err?.message || err);
-        await notifyAdmins(
-          ctx.telegram,
-          `⚠️ <b>Xarid RCON kutmoqda</b>\n` +
-            `Buyurtma: <code>${escapeHtml(orderId)}</code>\n` +
-            `ID: <code>${ctx.from.id}</code>\n` +
-            `User: ${escapeHtml(user.username || "yo'q")}\n` +
-            `Nik: <b>${escapeHtml(text)}</b>\n` +
-            `Mahsulot: <b>${escapeHtml(item.title)}</b> (${escapeHtml(formatSum(item.price))})\n` +
-            `Buyruq: <code>${escapeHtml(command)}</code>\n` +
-            `Sabab: <code>${escapeHtml(err?.message || "RCON error")}</code>`,
-          {
-            parse_mode: "HTML",
-            ...Markup.inlineKeyboard([
-              [
-                Markup.button.callback("Tasdiqlash", `p_ok_${orderId}`),
-                Markup.button.callback("Rad etish", `p_no_${orderId}`),
-              ],
-            ]),
-          },
-        );
-
-        return ctx.reply(
-          `⏳ To'lov balansdan yechildi (<b>${escapeHtml(formatSum(item.price))}</b>). ` +
-            `Server bilan RCON aloqasi tekshirilmoqda, admin tez orada faollashtiradi.`,
-          { parse_mode: "HTML", ...mainMenu() },
-        );
-      }
+      return ctx.reply(
+        `⏳ Buyurtma qabul qilindi (<b>${escapeHtml(item.title)}</b> — <b>${escapeHtml(formatSum(item.price))}</b>).\n` +
+          `Balans hali yechilmadi. Admin tekshirib tasdiqlagach, mahsulot serverda faollashtiriladi.`,
+        { parse_mode: "HTML", ...mainMenu() },
+      );
     }
   });
 });
@@ -580,7 +550,7 @@ bot.on("photo", async (ctx) => {
     );
   }
 
-  await runUserLock(ctx.from.id, async () => {
+  await runLock(`u_${ctx.from.id}`, async () => {
     const user = ensureUser(ctx.from);
     const topupId = `t_${ctx.from.id}_${Date.now()}`;
     const photo = ctx.message.photo.at(-1);
@@ -622,157 +592,178 @@ bot.on("photo", async (ctx) => {
 
 bot.action(/^t_ok_(.+)$/, async (ctx) => {
   if (!isAdmin(ctx.from.id)) {
-    return ctx
-      .answerCbQuery("Ruxsat yo'q", { show_alert: true })
-      .catch(() => {});
+    return ctx.answerCbQuery("Ruxsat yo'q", { show_alert: true }).catch(() => {});
   }
   const topupId = ctx.match[1];
-  const topup = store.topups[topupId];
-  if (!topup || topup.status !== "pending") {
-    return ctx
-      .answerCbQuery("So'rov topilmadi yoki yopilgan", { show_alert: true })
+  await runLock(`t_${topupId}`, async () => {
+    const topup = store.topups[topupId];
+    if (!topup || topup.status !== "pending") {
+      return ctx
+        .answerCbQuery("So'rov topilmadi yoki yopilgan", { show_alert: true })
+        .catch(() => {});
+    }
+
+    const uid = String(topup.userId);
+    const target = store.users[uid] || {
+      balance: 0,
+      username: null,
+      firstName: "User",
+    };
+    target.balance = Number(target.balance || 0) + Number(topup.amount || 0);
+    store.users[uid] = target;
+    topup.status = "approved";
+    topup.approvedAt = new Date().toISOString();
+    await saveStore(store);
+
+    const baseCaption = ctx.callbackQuery.message?.caption || "";
+    await ctx
+      .editMessageCaption(`${baseCaption}\n\n✅ HOLAT: TASDIQLANDI`)
       .catch(() => {});
-  }
-
-  const uid = String(topup.userId);
-  const target = store.users[uid] || {
-    balance: 0,
-    username: null,
-    firstName: "User",
-  };
-  target.balance = Number(target.balance || 0) + Number(topup.amount || 0);
-  store.users[uid] = target;
-  topup.status = "approved";
-  topup.approvedAt = new Date().toISOString();
-  await saveStore(store);
-
-  const baseCaption = ctx.callbackQuery.message?.caption || "";
-  await ctx
-    .editMessageCaption(`${baseCaption}\n\n✅ HOLAT: TASDIQLANDI`)
-    .catch(() => {});
-  await ctx.telegram
-    .sendMessage(
-      topup.userId,
-      `✅ Balansingiz <b>+${escapeHtml(formatSum(topup.amount))}</b> ga to'ldirildi!\n` +
-        `💰 Joriy balans: <b>${escapeHtml(formatSum(target.balance))}</b>`,
-      { parse_mode: "HTML" },
-    )
-    .catch(() => {});
-  return ctx.answerCbQuery("Balans qo'shildi!").catch(() => {});
+    await ctx.telegram
+      .sendMessage(
+        topup.userId,
+        `✅ Balansingiz <b>+${escapeHtml(formatSum(topup.amount))}</b> ga to'ldirildi!\n` +
+          `💰 Joriy balans: <b>${escapeHtml(formatSum(target.balance))}</b>`,
+        { parse_mode: "HTML" },
+      )
+      .catch(() => {});
+    return ctx.answerCbQuery("Balans qo'shildi!").catch(() => {});
+  });
 });
 
 bot.action(/^t_no_(.+)$/, async (ctx) => {
   if (!isAdmin(ctx.from.id)) {
-    return ctx
-      .answerCbQuery("Ruxsat yo'q", { show_alert: true })
-      .catch(() => {});
+    return ctx.answerCbQuery("Ruxsat yo'q", { show_alert: true }).catch(() => {});
   }
   const topupId = ctx.match[1];
-  const topup = store.topups[topupId];
-  if (!topup || topup.status !== "pending") {
-    return ctx
-      .answerCbQuery("So'rov topilmadi yoki yopilgan", { show_alert: true })
+  await runLock(`t_${topupId}`, async () => {
+    const topup = store.topups[topupId];
+    if (!topup || topup.status !== "pending") {
+      return ctx
+        .answerCbQuery("So'rov topilmadi yoki yopilgan", { show_alert: true })
+        .catch(() => {});
+    }
+
+    topup.status = "rejected";
+    await saveStore(store);
+
+    const baseCaption = ctx.callbackQuery.message?.caption || "";
+    await ctx
+      .editMessageCaption(`${baseCaption}\n\n❌ HOLAT: RAD ETILDI`)
       .catch(() => {});
-  }
-
-  topup.status = "rejected";
-  await saveStore(store);
-
-  const baseCaption = ctx.callbackQuery.message?.caption || "";
-  await ctx
-    .editMessageCaption(`${baseCaption}\n\n❌ HOLAT: RAD ETILDI`)
-    .catch(() => {});
-  await ctx.telegram
-    .sendMessage(topup.userId, "❌ Balans to'ldirish so'rovi rad etildi.")
-    .catch(() => {});
-  return ctx.answerCbQuery("Rad etildi").catch(() => {});
+    await ctx.telegram
+      .sendMessage(topup.userId, "❌ Balans to'ldirish so'rovi rad etildi.")
+      .catch(() => {});
+    return ctx.answerCbQuery("Rad etildi").catch(() => {});
+  });
 });
 
 bot.action(/^p_ok_(.+)$/, async (ctx) => {
   if (!isAdmin(ctx.from.id)) {
-    return ctx
-      .answerCbQuery("Ruxsat yo'q", { show_alert: true })
-      .catch(() => {});
+    return ctx.answerCbQuery("Ruxsat yo'q", { show_alert: true }).catch(() => {});
   }
   const orderId = ctx.match[1];
-  const order = store.purchases[orderId];
-  if (!order || order.status !== "pending") {
-    return ctx
-      .answerCbQuery("Buyurtma topilmadi yoki yopilgan", { show_alert: true })
-      .catch(() => {});
-  }
+  await runLock(`p_${orderId}`, async () => {
+    const order = store.purchases[orderId];
+    if (!order || order.status !== "pending") {
+      return ctx
+        .answerCbQuery("Buyurtma topilmadi yoki yopilgan", { show_alert: true })
+        .catch(() => {});
+    }
 
-  const item = PRODUCTS[order.productKey];
-  const command = buildCommand(order.productKey, order.nick);
+    const item = PRODUCTS[order.productKey];
+    const uid = String(order.userId);
+    const target = store.users[uid] || {
+      balance: 0,
+      username: null,
+      firstName: "User",
+    };
 
-  try {
-    const resp = await sendRconCommand(command);
+    if (!item || Number(target.balance || 0) < Number(order.amount || 0)) {
+      order.status = "failed_balance";
+      await saveStore(store);
+      await ctx
+        .editMessageText(
+          `${ctx.callbackQuery.message?.text || ""}\n\n❌ BALANS YETARLI EMAS`,
+        )
+        .catch(() => {});
+      return ctx
+        .answerCbQuery("Foydalanuvchi balansida mablag' yetarli emas", {
+          show_alert: true,
+        })
+        .catch(() => {});
+    }
+
+    const command = buildCommand(order.productKey, order.nick);
+    let rconResp = "MANUAL";
+
+    if (String(RCON_ENABLED).toLowerCase() !== "false") {
+      try {
+        rconResp = (await sendRconCommand(command)) || "OK";
+      } catch (err) {
+        console.error("RCON approve error:", err?.message || err);
+        return ctx
+          .answerCbQuery(
+            `RCON xato (${String(err?.message || "ulanmadi").slice(0, 60)}). Pul yechilmadi!`,
+            { show_alert: true },
+          )
+          .catch(() => {});
+      }
+    }
+
+    // Faqat RCON muvaffaqiyatli o'tgandan keyin (yoki RCON_ENABLED=false da) pul yechiladi
+    target.balance = Number(target.balance || 0) - Number(order.amount || 0);
+    store.users[uid] = target;
     order.status = "delivered";
     order.deliveredAt = new Date().toISOString();
     await saveStore(store);
 
     const baseText = ctx.callbackQuery.message?.text || "";
     await ctx
-      .editMessageText(`${baseText}\n\n✅ RCON YUBORILDI: ${resp || "OK"}`)
+      .editMessageText(`${baseText}\n\n✅ TASDIQLANDI (${rconResp})`)
       .catch(() => {});
     await ctx.telegram
       .sendMessage(
         order.userId,
-        `✅ <b>${escapeHtml(item.title)}</b> <b>${escapeHtml(order.nick)}</b> nikiga faollashtirildi!`,
+        `🎉 Tabriklaymiz! <b>${escapeHtml(item.title)}</b> <b>${escapeHtml(order.nick)}</b> nikiga berildi.\n` +
+          `💸 Yechildi: <b>${escapeHtml(formatSum(order.amount))}</b>\n` +
+          `💰 Qolgan balans: <b>${escapeHtml(formatSum(target.balance))}</b>`,
         { parse_mode: "HTML" },
       )
       .catch(() => {});
-    return ctx.answerCbQuery("Berildi!").catch(() => {});
-  } catch (err) {
-    console.error("RCON retry error:", err?.message || err);
-    return ctx
-      .answerCbQuery(
-        `RCON xato: ${String(err?.message || "ulanmadi").slice(0, 80)}`,
-        {
-          show_alert: true,
-        },
-      )
-      .catch(() => {});
-  }
+    return ctx.answerCbQuery("Berildi va balans yechildi!").catch(() => {});
+  });
 });
 
 bot.action(/^p_no_(.+)$/, async (ctx) => {
   if (!isAdmin(ctx.from.id)) {
-    return ctx
-      .answerCbQuery("Ruxsat yo'q", { show_alert: true })
-      .catch(() => {});
+    return ctx.answerCbQuery("Ruxsat yo'q", { show_alert: true }).catch(() => {});
   }
   const orderId = ctx.match[1];
-  const order = store.purchases[orderId];
-  if (!order || order.status !== "pending") {
-    return ctx
-      .answerCbQuery("Buyurtma topilmadi yoki yopilgan", { show_alert: true })
+  await runLock(`p_${orderId}`, async () => {
+    const order = store.purchases[orderId];
+    if (!order || order.status !== "pending") {
+      return ctx
+        .answerCbQuery("Buyurtma topilmadi yoki yopilgan", { show_alert: true })
+        .catch(() => {});
+    }
+
+    order.status = "rejected";
+    order.rejectedAt = new Date().toISOString();
+    await saveStore(store);
+
+    const baseText = ctx.callbackQuery.message?.text || "";
+    await ctx
+      .editMessageText(`${baseText}\n\n❌ RAD ETILDI (BALANS YECHILMADI)`)
       .catch(() => {});
-  }
-
-  const uid = String(order.userId);
-  const target = store.users[uid] || {
-    balance: 0,
-    username: null,
-    firstName: "User",
-  };
-  target.balance = Number(target.balance || 0) + Number(order.amount || 0);
-  store.users[uid] = target;
-  order.status = "refunded";
-  await saveStore(store);
-
-  const baseText = ctx.callbackQuery.message?.text || "";
-  await ctx
-    .editMessageText(`${baseText}\n\n↩️ RAD ETILDI VA BALANS QAYTARILDI`)
-    .catch(() => {});
-  await ctx.telegram
-    .sendMessage(
-      order.userId,
-      `↩️ Xarid bekor qilindi, <b>${escapeHtml(formatSum(order.amount))}</b> balansingizga qaytarildi.`,
-      { parse_mode: "HTML" },
-    )
-    .catch(() => {});
-  return ctx.answerCbQuery("Qaytarildi").catch(() => {});
+    await ctx.telegram
+      .sendMessage(
+        order.userId,
+        "❌ Xarid so'rovi rad etildi. Balansingizdan mablag' yechilmadi.",
+      )
+      .catch(() => {});
+    return ctx.answerCbQuery("Rad etildi").catch(() => {});
+  });
 });
 
 process.on("unhandledRejection", (err) => {
