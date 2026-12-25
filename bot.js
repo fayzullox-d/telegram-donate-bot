@@ -13,8 +13,8 @@ const {
   ADMIN_CONTACT = "@Makhmudov_90",
   CARD_INFO = "Karta ma'lumoti kiritilmagan",
   RCON_ENABLED = "true",
-  RCON_HOST = "articraft-uz.play.hosting",
-  RCON_PORT = "20810",
+  RCON_HOST = "62.141.62.6",
+  RCON_PORT = "61287",
   RCON_PASSWORD = "",
   RCON_RETRIES = "2",
   RCON_TOKEN_CMD = "points give {nick} {amount}",
@@ -52,18 +52,147 @@ const PROMO_CODES = {
   VIP25: 25000,
 };
 
+// Asl 9 ta rank (60 000 so'mdan 300 000 so'mgacha)
 const RANKS = [
-  { key: "helper", title: "Helper", group: "helper", permPrice: 60000, tempPrice: 35000 },
-  { key: "reklamachi", title: "Reklamachi", group: "reklamachi", permPrice: 75000, tempPrice: 45000 },
-  { key: "musicant", title: "Musicant", group: "musicant", permPrice: 85000, tempPrice: 50000 },
-  { key: "streamer", title: "Streamer", group: "streamer", permPrice: 95000, tempPrice: 55000 },
-  { key: "moder", title: "Moder", group: "moder", permPrice: 110000, tempPrice: 65000 },
-  { key: "stmoder", title: "St.Moder", group: "stmoder", permPrice: 135000, tempPrice: 80000 },
-  { key: "adminjon", title: "Adminjon", group: "adminjon", permPrice: 160000, tempPrice: 95000 },
-  { key: "admin", title: "Admin", group: "admin", permPrice: 190000, tempPrice: 115000 },
-  { key: "developer", title: "Developer", group: "developer", permPrice: 230000, tempPrice: 140000 },
-  { key: "asoschi", title: "Asoschi", group: "asoschi", permPrice: 265000, tempPrice: 165000 },
-  { key: "owner", title: "Owner", group: "owner", permPrice: 300000, tempPrice: 190000 },
+  {
+    key: "owner",
+    title: "Owner",
+    group: "owner",
+    permPrice: 300000,
+    tempPrice: 185000,
+  },
+  {
+    key: "asoschi",
+    title: "Asoschi",
+    group: "asoschi",
+    permPrice: 265000,
+    tempPrice: 165000,
+  },
+  {
+    key: "admin",
+    title: "Admin",
+    group: "admin",
+    permPrice: 225000,
+    tempPrice: 140000,
+  },
+  {
+    key: "stmoder",
+    title: "St.Moder",
+    group: "stmoder",
+    permPrice: 190000,
+    tempPrice: 120000,
+  },
+  {
+    key: "moder",
+    title: "Moder",
+    group: "moder",
+    permPrice: 155000,
+    tempPrice: 95000,
+  },
+  {
+    key: "media",
+    title: "Media",
+    group: "media",
+    permPrice: 125000,
+    tempPrice: 78000,
+  },
+  {
+    key: "streamer",
+    title: "Streamer",
+    group: "streamer",
+    permPrice: 100000,
+    tempPrice: 62000,
+  },
+  {
+    key: "reklamachi",
+    title: "Reklamachi",
+    group: "reklamachi",
+    permPrice: 80000,
+    tempPrice: 50000,
+  },
+  {
+    key: "helper",
+    title: "Helper",
+    group: "helper",
+    permPrice: 60000,
+    tempPrice: 38000,
+  },
+];
+
+const TOKEN_PACKAGES = [
+  {
+    key: "token_1k",
+    label: "1.000🌑 — 1000 so'm",
+    title: "1.000 Token",
+    price: 1000,
+    amount: 1000,
+  },
+  {
+    key: "token_5k",
+    label: "5.000🌑 — 5000 so'm",
+    title: "5.000 Token",
+    price: 5000,
+    amount: 5000,
+  },
+  {
+    key: "token_10k",
+    label: "10.000🌑 — 10000 so'm",
+    title: "10.000 Token",
+    price: 10000,
+    amount: 10000,
+  },
+  {
+    key: "token_60k",
+    label: "60.000🌑 — 50000 so'm",
+    title: "60.000 Token",
+    price: 50000,
+    amount: 60000,
+  },
+  {
+    key: "token_15k",
+    label: "15.000🌑 — 15000 so'm",
+    title: "15.000 Token",
+    price: 15000,
+    amount: 15000,
+  },
+  {
+    key: "token_20k",
+    label: "20.000🌑 — 20000 so'm",
+    title: "20.000 Token",
+    price: 20000,
+    amount: 20000,
+  },
+  {
+    key: "token_120k",
+    label: "120.000🌑 — 100000 so'm",
+    title: "120.000 Token",
+    price: 100000,
+    amount: 120000,
+  },
+];
+
+const CASE_PACKAGES = [
+  {
+    key: "case_1",
+    label: "Donat case 1x📦 — 9700 so'm",
+    title: "Donat case 1x",
+    price: 9700,
+    amount: 1,
+  },
+  {
+    key: "case_2",
+    label: "Donat case 2x📦 — 17000 so'm",
+    title: "Donat case 2x",
+    price: 17000,
+    amount: 2,
+  },
+  {
+    key: "case_3",
+    label: "Donat case 3x📦 — 25350 so'm",
+    title: "Donat case 3x",
+    price: 25350,
+    amount: 3,
+  },
 ];
 
 const ITEMS = {
@@ -73,56 +202,24 @@ const ITEMS = {
     kind: "unban",
     amount: 1,
   },
-  token_100: {
-    title: "100 Token",
-    price: 15000,
-    kind: "token",
-    amount: 100,
-  },
-  token_250: {
-    title: "250 Token",
-    price: 35000,
-    kind: "token",
-    amount: 250,
-  },
-  token_500: {
-    title: "500 Token",
-    price: 65000,
-    kind: "token",
-    amount: 500,
-  },
-  token_1000: {
-    title: "1000 Token",
-    price: 120000,
-    kind: "token",
-    amount: 1000,
-  },
-  case_1: {
-    title: "1 ta Donat case",
-    price: 15000,
-    kind: "case",
-    amount: 1,
-  },
-  case_3: {
-    title: "3 ta Donat case",
-    price: 40000,
-    kind: "case",
-    amount: 3,
-  },
-  case_5: {
-    title: "5 ta Donat case",
-    price: 65000,
-    kind: "case",
-    amount: 5,
-  },
-  case_10: {
-    title: "10 ta Donat case",
-    price: 120000,
-    kind: "case",
-    amount: 10,
-  },
 };
 
+for (const t of TOKEN_PACKAGES) {
+  ITEMS[t.key] = {
+    title: t.title,
+    price: t.price,
+    kind: "token",
+    amount: t.amount,
+  };
+}
+for (const c of CASE_PACKAGES) {
+  ITEMS[c.key] = {
+    title: c.title,
+    price: c.price,
+    kind: "case",
+    amount: c.amount,
+  };
+}
 for (const r of RANKS) {
   ITEMS[`perm_${r.key}`] = {
     title: `${r.title} (Butun umrga)`,
@@ -159,14 +256,12 @@ function buildCommand(itemKey, nick) {
   const item = ITEMS[itemKey];
   if (!item) return "";
   if (item.kind === "token") {
-    return RCON_TOKEN_CMD
-      .replaceAll("{nick}", nick)
+    return RCON_TOKEN_CMD.replaceAll("{nick}", nick)
       .replaceAll("{amount}", String(item.amount))
       .trim();
   }
   if (item.kind === "case") {
-    return RCON_CASE_CMD
-      .replaceAll("{nick}", nick)
+    return RCON_CASE_CMD.replaceAll("{nick}", nick)
       .replaceAll("{amount}", String(item.amount))
       .trim();
   }
@@ -174,14 +269,12 @@ function buildCommand(itemKey, nick) {
     return RCON_UNBAN_CMD.replaceAll("{nick}", nick).trim();
   }
   if (item.kind === "rank_perm") {
-    return RCON_RANK_PERM_CMD
-      .replaceAll("{nick}", nick)
+    return RCON_RANK_PERM_CMD.replaceAll("{nick}", nick)
       .replaceAll("{group}", item.group)
       .trim();
   }
   if (item.kind === "rank_temp") {
-    return RCON_RANK_TEMP_CMD
-      .replaceAll("{nick}", nick)
+    return RCON_RANK_TEMP_CMD.replaceAll("{nick}", nick)
       .replaceAll("{group}", item.group)
       .trim();
   }
@@ -197,8 +290,12 @@ function loadStore() {
     return {
       users: raw.users && typeof raw.users === "object" ? raw.users : {},
       topups: raw.topups && typeof raw.topups === "object" ? raw.topups : {},
-      purchases: raw.purchases && typeof raw.purchases === "object" ? raw.purchases : {},
-      usedPromos: raw.usedPromos && typeof raw.usedPromos === "object" ? raw.usedPromos : {},
+      purchases:
+        raw.purchases && typeof raw.purchases === "object" ? raw.purchases : {},
+      usedPromos:
+        raw.usedPromos && typeof raw.usedPromos === "object"
+          ? raw.usedPromos
+          : {},
     };
   } catch (err) {
     console.error("Store load error:", err.message);
@@ -229,7 +326,10 @@ function runLock(key, fn) {
   const k = String(key);
   const prev = locks.get(k) || Promise.resolve();
   const next = prev.then(fn, fn);
-  locks.set(k, next.catch(() => {}));
+  locks.set(
+    k,
+    next.catch(() => {}),
+  );
   return next;
 }
 
@@ -287,18 +387,39 @@ function topupMethodMenu() {
   ]).resize();
 }
 
-function pairButtons(keys) {
+function tokensKeyboard() {
   const rows = [];
-  for (let i = 0; i < keys.length; i += 2) {
-    const k1 = keys[i];
-    const k2 = keys[i + 1];
-    const row = [Markup.button.callback(`${ITEMS[k1].title} — ${formatSum(ITEMS[k1].price)}`, `buy_${k1}`)];
-    if (k2) {
-      row.push(Markup.button.callback(`${ITEMS[k2].title} — ${formatSum(ITEMS[k2].price)}`, `buy_${k2}`));
-    }
+  for (let i = 0; i < TOKEN_PACKAGES.length; i += 2) {
+    const a = TOKEN_PACKAGES[i];
+    const b = TOKEN_PACKAGES[i + 1];
+    const row = [Markup.button.callback(a.label, `buy_${a.key}`)];
+    if (b) row.push(Markup.button.callback(b.label, `buy_${b.key}`));
     rows.push(row);
   }
+  rows.push([Markup.button.callback("⬅️ Bekor qilish", "cancel_shop")]);
   return Markup.inlineKeyboard(rows);
+}
+
+function casesKeyboard() {
+  return Markup.inlineKeyboard([
+    [
+      Markup.button.callback(
+        CASE_PACKAGES[0].label,
+        `buy_${CASE_PACKAGES[0].key}`,
+      ),
+      Markup.button.callback(
+        CASE_PACKAGES[1].label,
+        `buy_${CASE_PACKAGES[1].key}`,
+      ),
+    ],
+    [
+      Markup.button.callback(
+        CASE_PACKAGES[2].label,
+        `buy_${CASE_PACKAGES[2].key}`,
+      ),
+    ],
+    [Markup.button.callback("⬅️ Bekor qilish", "cancel_shop")],
+  ]);
 }
 
 function ranksKeyboard(mode) {
@@ -308,13 +429,24 @@ function ranksKeyboard(mode) {
     const r1 = RANKS[i];
     const r2 = RANKS[i + 1];
     const k1 = `${prefix}${r1.key}`;
-    const row = [Markup.button.callback(`${r1.title} — ${formatSum(ITEMS[k1].price)}`, `buy_${k1}`)];
+    const row = [
+      Markup.button.callback(
+        `${r1.title} — ${ITEMS[k1].price} so'm`,
+        `buy_${k1}`,
+      ),
+    ];
     if (r2) {
       const k2 = `${prefix}${r2.key}`;
-      row.push(Markup.button.callback(`${r2.title} — ${formatSum(ITEMS[k2].price)}`, `buy_${k2}`));
+      row.push(
+        Markup.button.callback(
+          `${r2.title} — ${ITEMS[k2].price} so'm`,
+          `buy_${k2}`,
+        ),
+      );
     }
     rows.push(row);
   }
+  rows.push([Markup.button.callback("⬅️ Bekor qilish", "cancel_shop")]);
   return Markup.inlineKeyboard(rows);
 }
 
@@ -381,7 +513,10 @@ async function notifyAdminsPhoto(telegram, fileId, extra = {}) {
 const bot = new Telegraf(BOT_TOKEN, { handlerTimeout: 15000 });
 
 bot.catch((err, ctx) => {
-  console.error(`Bot error [${ctx?.updateType || "unknown"}]:`, err?.message || err);
+  console.error(
+    `Bot error [${ctx?.updateType || "unknown"}]:`,
+    err?.message || err,
+  );
 });
 
 bot.start(async (ctx) => {
@@ -401,6 +536,13 @@ bot.hears("⬅️ Bekor qilish", async (ctx) => {
   await ctx.reply("Jarayon bekor qilindi.", mainMenu());
 });
 
+bot.action("cancel_shop", async (ctx) => {
+  userState.delete(ctx.from.id);
+  await ctx.answerCbQuery().catch(() => {});
+  await ctx.editMessageText("Jarayon bekor qilindi.").catch(() => {});
+  await ctx.reply("Asosiy menyu:", mainMenu());
+});
+
 bot.hears("💰 Balansni ko'rish", async (ctx) => {
   await runLock(`u_${ctx.from.id}`, async () => {
     const user = ensureUser(ctx.from);
@@ -416,10 +558,10 @@ bot.hears("ℹ️ Yordam", async (ctx) => {
   await ctx.reply(
     "📖 Qo'llanma\n\n" +
       "💰 Balansni ko'rish — joriy hisobingizni tekshiradi\n" +
-      "➕ Balans to'ldirish — avto to'lov yoki admin orqali hisobingizga pul qo'shish uchun\n" +
+      "➕ Balans to'ldirish — chek yuborib, admin tasdig'i bilan balansni to'ldirish\n" +
       "🎁 Promokod — balansga bonus qo'shish uchun\n" +
       "🔥 Aksiyalar — sizga mos maxsus bonuslarni ko'rish uchun\n" +
-      "🛒 Sotib olish — server ichidagi mahsulotlarni xarid qilish uchun\n\n" +
+      "🛒 Sotib olish — server ichidagi mahsulotlarni avtomatik xarid qilish uchun\n\n" +
       `Savol yoki muammo bo'lsa:\n👨‍💻 Admin ${escapeHtml(ADMIN_CONTACT)}`,
     { parse_mode: "HTML", ...mainMenu() },
   );
@@ -438,7 +580,10 @@ bot.hears("🎁 Promokod", async (ctx) => {
 bot.hears("➕ Balans to'ldirish", async (ctx) => {
   ensureUser(ctx.from);
   userState.set(ctx.from.id, { step: "awaiting_topup_method" });
-  await ctx.reply("💳 Balansni to'ldirish\n\nTo'lov usulini tanlang:", topupMethodMenu());
+  await ctx.reply(
+    "💳 Balansni to'ldirish\n\nTo'lov usulini tanlang:",
+    topupMethodMenu(),
+  );
 });
 
 bot.hears(["⚡ Avto to'lov", "👤 Admin orqali"], async (ctx) => {
@@ -446,7 +591,9 @@ bot.hears(["⚡ Avto to'lov", "👤 Admin orqali"], async (ctx) => {
   if (!state || state.step !== "awaiting_topup_method") {
     return ctx.reply("Avval '➕ Balans to'ldirish' ni bosing.", mainMenu());
   }
-  const method = ctx.message.text.includes("Avto") ? "Avto to'lov" : "Admin orqali";
+  const method = ctx.message.text.includes("Avto")
+    ? "Avto to'lov"
+    : "Admin orqali";
   userState.set(ctx.from.id, { step: "awaiting_topup_amount", method });
   return ctx.reply(
     `Usul: <b>${escapeHtml(method)}</b>\n\n` +
@@ -471,49 +618,34 @@ bot.hears("Anarxiya 🧨", async (ctx) => {
 });
 
 bot.hears("Tokenlar🌑", async (ctx) => {
-  await ctx.reply(
-    "🌑 <b>Tokenlar</b> paketini tanlang:",
-    {
-      parse_mode: "HTML",
-      ...pairButtons(["token_100", "token_250", "token_500", "token_1000"]),
-    },
-  );
+  await ctx.reply("🎯 Mahsulotni tanlang:", tokensKeyboard());
 });
 
 bot.hears("Unban🔓", async (ctx) => {
   await ctx.reply(
-    "🔓 <b>Unban</b> xizmati:",
-    {
-      parse_mode: "HTML",
-      ...Markup.inlineKeyboard([
-        [Markup.button.callback(`Unban — ${formatSum(ITEMS.unban.price)}`, "buy_unban")],
-      ]),
-    },
+    "🎯 Mahsulotni tanlang:",
+    Markup.inlineKeyboard([
+      [
+        Markup.button.callback(
+          `Unban🔓 — ${ITEMS.unban.price} so'm`,
+          "buy_unban",
+        ),
+      ],
+      [Markup.button.callback("⬅️ Bekor qilish", "cancel_shop")],
+    ]),
   );
 });
 
 bot.hears("Rank 30 kunga✨", async (ctx) => {
-  await ctx.reply("✨ <b>Rank (30 kunga)</b> ni tanlang:", {
-    parse_mode: "HTML",
-    ...ranksKeyboard("temp"),
-  });
+  await ctx.reply("🎯 Mahsulotni tanlang:", ranksKeyboard("temp"));
 });
 
 bot.hears("Rank butun umrga✨", async (ctx) => {
-  await ctx.reply("✨ <b>Rank (Butun umrga)</b> ni tanlang:", {
-    parse_mode: "HTML",
-    ...ranksKeyboard("perm"),
-  });
+  await ctx.reply("🎯 Mahsulotni tanlang:", ranksKeyboard("perm"));
 });
 
 bot.hears("Donat case📦", async (ctx) => {
-  await ctx.reply(
-    "📦 <b>Donat case</b> paketini tanlang:",
-    {
-      parse_mode: "HTML",
-      ...pairButtons(["case_1", "case_3", "case_5", "case_10"]),
-    },
-  );
+  await ctx.reply("🎯 Mahsulotni tanlang:", casesKeyboard());
 });
 
 const buyPattern = new RegExp(`^buy_(${Object.keys(ITEMS).join("|")})$`);
@@ -524,7 +656,9 @@ bot.action(buyPattern, async (ctx) => {
   await runLock(`u_${ctx.from.id}`, async () => {
     const user = ensureUser(ctx.from);
     if (Number(user.balance || 0) < item.price) {
-      await ctx.answerCbQuery("Balans yetarli emas!", { show_alert: true }).catch(() => {});
+      await ctx
+        .answerCbQuery("Balans yetarli emas!", { show_alert: true })
+        .catch(() => {});
       return ctx.reply(
         `❌ Balansingiz yetarli emas.\n` +
           `Kerak: <b>${escapeHtml(formatSum(item.price))}</b> (${escapeHtml(item.title)})\n` +
@@ -567,7 +701,10 @@ bot.on("text", async (ctx) => {
         );
       }
       if (used.includes(code)) {
-        return ctx.reply("❌ Siz bu promokodni allaqachon ishlatgansiz.", mainMenu());
+        return ctx.reply(
+          "❌ Siz bu promokodni allaqachon ishlatgansiz.",
+          mainMenu(),
+        );
       }
 
       user.balance = Number(user.balance || 0) + reward;
@@ -590,7 +727,11 @@ bot.on("text", async (ctx) => {
           cancelMenu(),
         );
       }
-      userState.set(ctx.from.id, { step: "awaiting_topup_nick", method: state.method, amount });
+      userState.set(ctx.from.id, {
+        step: "awaiting_topup_nick",
+        method: state.method,
+        amount,
+      });
       return ctx.reply(
         `Summa: <b>${escapeHtml(formatSum(amount))}</b>\nMinecraft nikingizni kiriting:`,
         { parse_mode: "HTML", ...cancelMenu() },
@@ -637,53 +778,83 @@ bot.on("text", async (ctx) => {
 
       const orderId = `p_${ctx.from.id}_${Date.now()}`;
       const command = buildCommand(state.itemKey, text);
+      userState.delete(ctx.from.id);
 
+      // Barcha xaridlar: admin tasdig'isiz avtomatik RCON + balans yechish
+      let rconResp = "MANUAL";
+      try {
+        rconResp = await sendRconCommand(command);
+      } catch (err) {
+        console.error("Auto RCON error:", err?.message || err);
+        store.purchases[orderId] = {
+          userId: ctx.from.id,
+          username: user.username || "yo'q",
+          nick: text,
+          itemKey: state.itemKey,
+          amount: item.price,
+          status: "rcon_failed",
+          error: err?.message || "RCON error",
+          createdAt: new Date().toISOString(),
+        };
+        await saveStore(store);
+
+        await notifyAdmins(
+          ctx.telegram,
+          `⚠️ <b>Avto-xarid RCON xatosi (balans yechilmadi)</b>\n` +
+            `ID: <code>${ctx.from.id}</code> | User: ${escapeHtml(user.username || "yo'q")}\n` +
+            `Nik: <b>${escapeHtml(text)}</b> | Mahsulot: <b>${escapeHtml(item.title)}</b>\n` +
+            `Buyruq: <code>${escapeHtml(command)}</code>\n` +
+            `Sabab: <code>${escapeHtml(err?.message || "RCON error")}</code>`,
+          { parse_mode: "HTML" },
+        );
+
+        return ctx.reply(
+          `⚠️ Server bilan vaqtincha aloqa uzildi, balansingizdan pul yechilmadi.\n` +
+            `Qayta urinib ko'ring yoki admin ${escapeHtml(ADMIN_CONTACT)} ga murojaat qiling.`,
+          { parse_mode: "HTML", ...mainMenu() },
+        );
+      }
+
+      user.balance = Number(user.balance || 0) - Number(item.price || 0);
       store.purchases[orderId] = {
         userId: ctx.from.id,
         username: user.username || "yo'q",
         nick: text,
         itemKey: state.itemKey,
         amount: item.price,
-        status: "pending",
-        createdAt: new Date().toISOString(),
+        status: "delivered",
+        rconResp,
+        deliveredAt: new Date().toISOString(),
       };
       await saveStore(store);
-      userState.delete(ctx.from.id);
 
       await notifyAdmins(
         ctx.telegram,
-        `🛒 <b>Yangi xarid (Admin tasdig'i kutmoqda)</b>\n` +
-          `Buyurtma: <code>${escapeHtml(orderId)}</code>\n` +
-          `ID: <code>${ctx.from.id}</code>\n` +
-          `User: ${escapeHtml(user.username || "yo'q")}\n` +
-          `Balansi: <b>${escapeHtml(formatSum(user.balance))}</b>\n` +
-          `Nik: <b>${escapeHtml(text)}</b>\n` +
-          `Mahsulot: <b>${escapeHtml(item.title)}</b> (${escapeHtml(formatSum(item.price))})\n` +
-          `RCON: <code>${escapeHtml(command)}</code>`,
-        {
-          parse_mode: "HTML",
-          ...Markup.inlineKeyboard([
-            [
-              Markup.button.callback("Tasdiqlash", `p_ok_${orderId}`),
-              Markup.button.callback("Rad etish", `p_no_${orderId}`),
-            ],
-          ]),
-        },
+        `✅ <b>Avto-xarid bajarildi</b>\n` +
+          `ID: <code>${ctx.from.id}</code> | User: ${escapeHtml(user.username || "yo'q")}\n` +
+          `Nik: <b>${escapeHtml(text)}</b> | Mahsulot: <b>${escapeHtml(item.title)}</b>\n` +
+          `Summa: <b>${escapeHtml(formatSum(item.price))}</b> | RCON: <code>${escapeHtml(rconResp)}</code>`,
+        { parse_mode: "HTML" },
       );
 
       return ctx.reply(
-        `⏳ Buyurtma qabul qilindi (<b>${escapeHtml(item.title)}</b> — <b>${escapeHtml(formatSum(item.price))}</b>).\n` +
-          `Balans hali yechilmadi. Admin tekshirib tasdiqlagach, mahsulot serverda faollashtiriladi.`,
+        `🎉 Tabriklaymiz! <b>${escapeHtml(item.title)}</b> <b>${escapeHtml(text)}</b> nikiga berildi.\n` +
+          `💸 Yechildi: <b>${escapeHtml(formatSum(item.price))}</b>\n` +
+          `💰 Qolgan balans: <b>${escapeHtml(formatSum(user.balance))}</b>`,
         { parse_mode: "HTML", ...mainMenu() },
       );
     }
   });
 });
 
+// Faqat + Balans to'ldirish (chek) admin tasdiqlashiga tushadi
 bot.on("photo", async (ctx) => {
   const state = userState.get(ctx.from.id);
   if (!state || state.step !== "awaiting_topup_receipt") {
-    return ctx.reply("Avval '➕ Balans to'ldirish' orqali summa va nik kiriting.", mainMenu());
+    return ctx.reply(
+      "Avval '➕ Balans to'ldirish' orqali summa va nik kiriting.",
+      mainMenu(),
+    );
   }
 
   await runLock(`u_${ctx.from.id}`, async () => {
@@ -719,23 +890,34 @@ bot.on("photo", async (ctx) => {
       ]),
     });
 
-    return ctx.reply("✅ Chek adminga yuborildi. Tasdiqlanishini kuting.", mainMenu());
+    return ctx.reply(
+      "✅ Chek adminga yuborildi. Tasdiqlanishini kuting.",
+      mainMenu(),
+    );
   });
 });
 
 bot.action(/^t_ok_(.+)$/, async (ctx) => {
   if (!isAdmin(ctx.from.id)) {
-    return ctx.answerCbQuery("Ruxsat yo'q", { show_alert: true }).catch(() => {});
+    return ctx
+      .answerCbQuery("Ruxsat yo'q", { show_alert: true })
+      .catch(() => {});
   }
   const topupId = ctx.match[1];
   await runLock(`t_${topupId}`, async () => {
     const topup = store.topups[topupId];
     if (!topup || topup.status !== "pending") {
-      return ctx.answerCbQuery("So'rov topilmadi yoki yopilgan", { show_alert: true }).catch(() => {});
+      return ctx
+        .answerCbQuery("So'rov topilmadi yoki yopilgan", { show_alert: true })
+        .catch(() => {});
     }
 
     const uid = String(topup.userId);
-    const target = store.users[uid] || { balance: 0, username: null, firstName: "User" };
+    const target = store.users[uid] || {
+      balance: 0,
+      username: null,
+      firstName: "User",
+    };
     target.balance = Number(target.balance || 0) + Number(topup.amount || 0);
     store.users[uid] = target;
     topup.status = "approved";
@@ -743,7 +925,9 @@ bot.action(/^t_ok_(.+)$/, async (ctx) => {
     await saveStore(store);
 
     const baseCaption = ctx.callbackQuery.message?.caption || "";
-    await ctx.editMessageCaption(`${baseCaption}\n\n✅ HOLAT: TASDIQLANDI`).catch(() => {});
+    await ctx
+      .editMessageCaption(`${baseCaption}\n\n✅ HOLAT: TASDIQLANDI`)
+      .catch(() => {});
     await ctx.telegram
       .sendMessage(
         topup.userId,
@@ -758,101 +942,28 @@ bot.action(/^t_ok_(.+)$/, async (ctx) => {
 
 bot.action(/^t_no_(.+)$/, async (ctx) => {
   if (!isAdmin(ctx.from.id)) {
-    return ctx.answerCbQuery("Ruxsat yo'q", { show_alert: true }).catch(() => {});
+    return ctx
+      .answerCbQuery("Ruxsat yo'q", { show_alert: true })
+      .catch(() => {});
   }
   const topupId = ctx.match[1];
   await runLock(`t_${topupId}`, async () => {
     const topup = store.topups[topupId];
     if (!topup || topup.status !== "pending") {
-      return ctx.answerCbQuery("So'rov topilmadi yoki yopilgan", { show_alert: true }).catch(() => {});
+      return ctx
+        .answerCbQuery("So'rov topilmadi yoki yopilgan", { show_alert: true })
+        .catch(() => {});
     }
 
     topup.status = "rejected";
     await saveStore(store);
 
     const baseCaption = ctx.callbackQuery.message?.caption || "";
-    await ctx.editMessageCaption(`${baseCaption}\n\n❌ HOLAT: RAD ETILDI`).catch(() => {});
-    await ctx.telegram.sendMessage(topup.userId, "❌ Balans to'ldirish so'rovi rad etildi.").catch(() => {});
-    return ctx.answerCbQuery("Rad etildi").catch(() => {});
-  });
-});
-
-bot.action(/^p_ok_(.+)$/, async (ctx) => {
-  if (!isAdmin(ctx.from.id)) {
-    return ctx.answerCbQuery("Ruxsat yo'q", { show_alert: true }).catch(() => {});
-  }
-  const orderId = ctx.match[1];
-  await runLock(`p_${orderId}`, async () => {
-    const order = store.purchases[orderId];
-    if (!order || order.status !== "pending") {
-      return ctx.answerCbQuery("Buyurtma topilmadi yoki yopilgan", { show_alert: true }).catch(() => {});
-    }
-
-    const item = ITEMS[order.itemKey];
-    const uid = String(order.userId);
-    const target = store.users[uid] || { balance: 0, username: null, firstName: "User" };
-
-    if (!item || Number(target.balance || 0) < Number(order.amount || 0)) {
-      order.status = "failed_balance";
-      await saveStore(store);
-      await ctx.editMessageText(`${ctx.callbackQuery.message?.text || ""}\n\n❌ BALANS YETARLI EMAS`).catch(() => {});
-      return ctx.answerCbQuery("Balans yetarli emas", { show_alert: true }).catch(() => {});
-    }
-
-    const command = buildCommand(order.itemKey, order.nick);
-    let rconResp = "MANUAL";
-
-    try {
-      rconResp = await sendRconCommand(command);
-    } catch (err) {
-      console.error("RCON approve error:", err?.message || err);
-      return ctx
-        .answerCbQuery(`RCON xato: ${String(err?.message || "ulanmadi").slice(0, 65)}`, {
-          show_alert: true,
-        })
-        .catch(() => {});
-    }
-
-    target.balance = Number(target.balance || 0) - Number(order.amount || 0);
-    store.users[uid] = target;
-    order.status = "delivered";
-    order.deliveredAt = new Date().toISOString();
-    await saveStore(store);
-
-    const baseText = ctx.callbackQuery.message?.text || "";
-    await ctx.editMessageText(`${baseText}\n\n✅ TASDIQLANDI (${rconResp})`).catch(() => {});
-    await ctx.telegram
-      .sendMessage(
-        order.userId,
-        `🎉 Tabriklaymiz! <b>${escapeHtml(item.title)}</b> <b>${escapeHtml(order.nick)}</b> nikiga berildi.\n` +
-          `💸 Yechildi: <b>${escapeHtml(formatSum(order.amount))}</b>\n` +
-          `💰 Qolgan balans: <b>${escapeHtml(formatSum(target.balance))}</b>`,
-        { parse_mode: "HTML" },
-      )
-      .catch(() => {});
-    return ctx.answerCbQuery("Berildi va balans yechildi!").catch(() => {});
-  });
-});
-
-bot.action(/^p_no_(.+)$/, async (ctx) => {
-  if (!isAdmin(ctx.from.id)) {
-    return ctx.answerCbQuery("Ruxsat yo'q", { show_alert: true }).catch(() => {});
-  }
-  const orderId = ctx.match[1];
-  await runLock(`p_${orderId}`, async () => {
-    const order = store.purchases[orderId];
-    if (!order || order.status !== "pending") {
-      return ctx.answerCbQuery("Buyurtma topilmadi yoki yopilgan", { show_alert: true }).catch(() => {});
-    }
-
-    order.status = "rejected";
-    order.rejectedAt = new Date().toISOString();
-    await saveStore(store);
-
-    const baseText = ctx.callbackQuery.message?.text || "";
-    await ctx.editMessageText(`${baseText}\n\n❌ RAD ETILDI (BALANS YECHILMADI)`).catch(() => {});
     await ctx
-      .telegram.sendMessage(order.userId, "❌ Xarid so'rovi rad etildi. Balansingizdan mablag' yechilmadi.")
+      .editMessageCaption(`${baseCaption}\n\n❌ HOLAT: RAD ETILDI`)
+      .catch(() => {});
+    await ctx.telegram
+      .sendMessage(topup.userId, "❌ Balans to'ldirish so'rovi rad etildi.")
       .catch(() => {});
     return ctx.answerCbQuery("Rad etildi").catch(() => {});
   });
@@ -872,7 +983,9 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(Number(PORT) || 3000, () => {
-  console.log(`HTTP ping server :${Number(PORT) || 3000} (admin: ${PRIMARY_ADMIN_ID})`);
+  console.log(
+    `HTTP ping server :${Number(PORT) || 3000} (admin: ${PRIMARY_ADMIN_ID})`,
+  );
 });
 
 bot
