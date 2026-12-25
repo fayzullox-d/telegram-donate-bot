@@ -7,7 +7,7 @@
   },
   "dependencies": {
     "dotenv": "^16.4.7",
-    "rcon-client": "^4.3.0",
+    "rcon-client": "^4.2.3",
     "telegraf": "^4.16.3"
   }
 }
