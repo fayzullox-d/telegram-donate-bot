@@ -12,21 +12,35 @@ const {
   ADMIN_ID = "7051395267",
   ADMIN_CONTACT = "@Makhmudov_90",
   CARD_INFO = "Karta ma'lumoti kiritilmagan",
+  RCON_ENABLED = "true",
   RCON_HOST = "articraft-uz.play.hosting",
   RCON_PORT = "20810",
-  RCON_PASSWORD,
+  RCON_PASSWORD = "",
   RCON_UNBAN_CMD = "unban {nick}",
   RCON_RANK_CMD = "lp user {nick} parent add {group}",
-  PORT = 3000,
+  PORT = "3000",
 } = process.env;
 
-if (!BOT_TOKEN || !ADMIN_ID) {
-  console.error("Xato: BOT_TOKEN yoki ADMIN_ID kiritilmagan.");
+if (!BOT_TOKEN) {
+  console.error("FATAL: BOT_TOKEN kiritilmagan.");
   process.exit(1);
 }
 
-const adminId = Number(ADMIN_ID);
+const ADMIN_IDS = new Set(
+  String(ADMIN_ID)
+    .split(",")
+    .map((s) => Number(s.trim()))
+    .filter((n) => Number.isFinite(n) && n > 0),
+);
+
+if (ADMIN_IDS.size === 0) {
+  console.error("FATAL: ADMIN_ID noto'g'ri.");
+  process.exit(1);
+}
+
+const PRIMARY_ADMIN_ID = [...ADMIN_IDS][0];
 const DATA_FILE = path.resolve("./data.json");
+const NICK_REGEX = /^[a-zA-Z0-9_]{3,16}$/;
 
 const PROMO_CODES = {
   ECLIPSIA10: 10000,
@@ -49,27 +63,32 @@ const PRODUCTS = {
   owner: { title: "Owner", price: 300000, group: "owner" },
 };
 
-function buildProductCommand(key, nick) {
-  const item = PRODUCTS[key];
-  if (!item) return "";
-  if (key === "unban") {
-    return RCON_UNBAN_CMD.replaceAll("{nick}", nick);
-  }
-  return RCON_RANK_CMD.replaceAll("{nick}", nick).replaceAll(
-    "{group}",
-    item.group,
-  );
+function isAdmin(userId) {
+  return ADMIN_IDS.has(Number(userId));
 }
 
-function escapeMd(text = "") {
-  return String(text).replace(/([_*`\[])/g, "\\$1");
+function escapeHtml(value = "") {
+  return String(value)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
 }
 
 function formatSum(amount) {
-  const num = Number(amount || 0);
-  return `${Math.round(num)
-    .toString()
-    .replace(/\B(?=(\d{3})+(?!\d))/g, " ")} so'm`;
+  const num = Math.max(0, Math.round(Number(amount) || 0));
+  return `${num.toString().replace(/\B(?=(\d{3})+(?!\d))/g, " ")} so'm`;
+}
+
+function buildCommand(productKey, nick) {
+  const item = PRODUCTS[productKey];
+  if (!item) return "";
+  if (productKey === "unban") {
+    return RCON_UNBAN_CMD.replaceAll("{nick}", nick).trim();
+  }
+  return RCON_RANK_CMD.replaceAll("{nick}", nick)
+    .replaceAll("{group}", item.group)
+    .trim();
 }
 
 function loadStore() {
@@ -77,75 +96,77 @@ function loadStore() {
     if (!fs.existsSync(DATA_FILE)) {
       return { users: {}, topups: {}, purchases: {}, usedPromos: {} };
     }
-    const parsed = JSON.parse(fs.readFileSync(DATA_FILE, "utf8"));
+    const raw = JSON.parse(fs.readFileSync(DATA_FILE, "utf8"));
     return {
-      users: parsed.users || {},
-      topups: parsed.topups || {},
-      purchases: parsed.purchases || {},
-      usedPromos: parsed.usedPromos || {},
+      users: raw.users && typeof raw.users === "object" ? raw.users : {},
+      topups: raw.topups && typeof raw.topups === "object" ? raw.topups : {},
+      purchases:
+        raw.purchases && typeof raw.purchases === "object" ? raw.purchases : {},
+      usedPromos:
+        raw.usedPromos && typeof raw.usedPromos === "object"
+          ? raw.usedPromos
+          : {},
     };
   } catch (err) {
-    console.error("data.json o'qish xatosi:", err.message);
+    console.error("Store load error:", err.message);
     return { users: {}, topups: {}, purchases: {}, usedPromos: {} };
   }
 }
 
-let saveTimer = null;
-function saveStore(store, immediate = false) {
-  const writeNow = () => {
-    try {
-      const tmp = `${DATA_FILE}.tmp`;
-      fs.writeFileSync(tmp, JSON.stringify(store, null, 2), "utf8");
-      fs.renameSync(tmp, DATA_FILE);
-    } catch (err) {
-      console.error("data.json saqlash xatosi:", err.message);
-    }
-  };
-
-  if (immediate) {
-    if (saveTimer) clearTimeout(saveTimer);
-    saveTimer = null;
-    writeNow();
-    return;
-  }
-
-  if (saveTimer) return;
-  saveTimer = setTimeout(() => {
-    saveTimer = null;
-    writeNow();
-  }, 250);
+let writeQueue = Promise.resolve();
+function saveStore(data) {
+  const snapshot = JSON.stringify(data, null, 2);
+  writeQueue = writeQueue
+    .then(async () => {
+      const tmp = `${DATA_FILE}.${process.pid}.tmp`;
+      await fs.promises.writeFile(tmp, snapshot, "utf8");
+      await fs.promises.rename(tmp, DATA_FILE);
+    })
+    .catch((err) => {
+      console.error("Store save error:", err.message);
+    });
+  return writeQueue;
 }
 
 const store = loadStore();
 const userState = new Map();
-const lastHit = new Map();
-const bot = new Telegraf(BOT_TOKEN);
+const userLocks = new Map();
 
-function isSpam(userId, ms = 650) {
-  const now = Date.now();
-  const prev = lastHit.get(userId) || 0;
-  lastHit.set(userId, now);
-  return now - prev < ms;
+function runUserLock(userId, fn) {
+  const key = String(userId);
+  const prev = userLocks.get(key) || Promise.resolve();
+  const next = prev.then(fn, fn);
+  userLocks.set(
+    key,
+    next.catch(() => {}),
+  );
+  return next;
 }
 
-function ensureUser(ctx) {
-  const id = String(ctx.from.id);
-  const currentUsername = ctx.from.username ? `@${ctx.from.username}` : null;
+function ensureUser(from) {
+  const id = String(from.id);
+  const username = from.username ? `@${from.username}` : null;
+  const firstName = from.first_name || "Foydalanuvchi";
+
   if (!store.users[id]) {
-    store.users[id] = {
-      balance: 0,
-      username: currentUsername,
-      firstName: ctx.from.first_name || "Foydalanuvchi",
-    };
+    store.users[id] = { balance: 0, username, firstName };
     saveStore(store);
-  } else if (currentUsername && store.users[id].username !== currentUsername) {
-    store.users[id].username = currentUsername;
-    saveStore(store);
+  } else {
+    let changed = false;
+    if (username && store.users[id].username !== username) {
+      store.users[id].username = username;
+      changed = true;
+    }
+    if (firstName && store.users[id].firstName !== firstName) {
+      store.users[id].firstName = firstName;
+      changed = true;
+    }
+    if (changed) saveStore(store);
   }
   return store.users[id];
 }
 
-function mainMenuKeyboard() {
+function mainMenu() {
   return Markup.keyboard([
     ["💰 Balansni ko'rish", "➕ Balans to'ldirish"],
     ["🛒 Sotib olish", "🎁 Promokod"],
@@ -153,15 +174,15 @@ function mainMenuKeyboard() {
   ]).resize();
 }
 
-function cancelKeyboard() {
+function cancelMenu() {
   return Markup.keyboard([["⬅️ Bekor qilish"]]).resize();
 }
 
-function modesKeyboard() {
+function modesMenu() {
   return Markup.keyboard([["Anarxiya 🧨"], ["⬅️ Bekor qilish"]]).resize();
 }
 
-function topupMethodKeyboard() {
+function topupMethodMenu() {
   return Markup.keyboard([
     ["⚡ Avto to'lov", "👤 Admin orqali"],
     ["⬅️ Bekor qilish"],
@@ -198,65 +219,90 @@ function anarchyShopKeyboard() {
     }
     rows.push(row);
   }
+
   rows.push([Markup.button.callback("⬅️ Orqaga", "back_modes")]);
   return Markup.inlineKeyboard(rows);
 }
 
 async function sendRconCommand(command) {
-  if (!RCON_HOST || !RCON_PORT || !RCON_PASSWORD) {
-    throw new Error("RCON sozlamalari to'liq emas");
+  if (String(RCON_ENABLED).toLowerCase() === "false") {
+    throw new Error("RCON_ENABLED=false");
   }
-  const rcon = await Rcon.connect({
+  const port = Number(RCON_PORT);
+  if (!RCON_HOST || !Number.isFinite(port) || port <= 0 || !RCON_PASSWORD) {
+    throw new Error("RCON host, port yoki password sozlanmagan");
+  }
+
+  const connectPromise = Rcon.connect({
     host: RCON_HOST,
-    port: Number(RCON_PORT),
+    port,
     password: RCON_PASSWORD,
     timeout: 5000,
   });
 
+  const timeoutPromise = new Promise((_, reject) =>
+    setTimeout(() => reject(new Error("RCON connect timeout")), 7000),
+  );
+
+  const rcon = await Promise.race([connectPromise, timeoutPromise]);
   try {
     return await rcon.send(command);
   } finally {
-    try {
-      await rcon.end();
-    } catch {}
+    await rcon.end().catch(() => {});
   }
 }
 
+async function notifyAdmins(telegram, text, extra = {}) {
+  for (const id of ADMIN_IDS) {
+    await telegram.sendMessage(id, text, extra).catch((err) => {
+      console.error(`Admin notify error (${id}):`, err.message);
+    });
+  }
+}
+
+async function notifyAdminsPhoto(telegram, fileId, extra = {}) {
+  for (const id of ADMIN_IDS) {
+    await telegram.sendPhoto(id, fileId, extra).catch((err) => {
+      console.error(`Admin photo error (${id}):`, err.message);
+    });
+  }
+}
+
+const bot = new Telegraf(BOT_TOKEN, { handlerTimeout: 15000 });
+
 bot.catch((err, ctx) => {
-  console.error(`Telegraf xato (${ctx?.updateType}):`, err?.message || err);
+  console.error(
+    `Bot error [${ctx?.updateType || "unknown"}]:`,
+    err?.message || err,
+  );
 });
 
 bot.start(async (ctx) => {
-  try {
-    ensureUser(ctx);
+  await runUserLock(ctx.from.id, async () => {
+    ensureUser(ctx.from);
     userState.delete(ctx.from.id);
-    const name = escapeMd(ctx.from.first_name || "do'stim");
     await ctx.reply(
-      `👋 Salom, ${name}!\n\nECLIPSIA donate botiga xush kelibsiz.\nKerakli bo'limni tanlang 👇`,
-      { parse_mode: "Markdown", ...mainMenuKeyboard() },
+      `👋 Salom, <b>${escapeHtml(ctx.from.first_name || "do'stim")}</b>!\n\n` +
+        `ECLIPSIA donate botiga xush kelibsiz.\nKerakli bo'limni tanlang 👇`,
+      { parse_mode: "HTML", ...mainMenu() },
     );
-  } catch (err) {
-    console.error("/start xato:", err);
-  }
+  });
 });
 
 bot.hears("⬅️ Bekor qilish", async (ctx) => {
   userState.delete(ctx.from.id);
-  await ctx.reply("Jarayon bekor qilindi.", mainMenuKeyboard());
+  await ctx.reply("Jarayon bekor qilindi.", mainMenu());
 });
 
 bot.hears("💰 Balansni ko'rish", async (ctx) => {
-  if (isSpam(ctx.from.id)) return;
-  try {
-    const user = ensureUser(ctx);
-    const label = escapeMd(user.username || `ID: ${ctx.from.id}`);
+  await runUserLock(ctx.from.id, async () => {
+    const user = ensureUser(ctx.from);
+    const label = user.username || `ID: ${ctx.from.id}`;
     await ctx.reply(
-      `👤 ${label}\n💰 Balansingiz: *${escapeMd(formatSum(user.balance))}*`,
-      { parse_mode: "Markdown", ...mainMenuKeyboard() },
+      `👤 ${escapeHtml(label)}\n💰 Balansingiz: <b>${escapeHtml(formatSum(user.balance))}</b>`,
+      { parse_mode: "HTML", ...mainMenu() },
     );
-  } catch (err) {
-    console.error("Balans xato:", err);
-  }
+  });
 });
 
 bot.hears("ℹ️ Yordam", async (ctx) => {
@@ -267,63 +313,56 @@ bot.hears("ℹ️ Yordam", async (ctx) => {
       "🎁 Promokod — balansga bonus qo'shish uchun\n" +
       "🔥 Aksiyalar — sizga mos maxsus bonuslarni ko'rish uchun\n" +
       "🛒 Sotib olish — server ichidagi mahsulotlarni xarid qilish uchun\n\n" +
-      `Savol yoki muammo bo'lsa:\n👨‍💻 Admin ${ADMIN_CONTACT}`,
-    mainMenuKeyboard(),
+      `Savol yoki muammo bo'lsa:\n👨‍💻 Admin ${escapeHtml(ADMIN_CONTACT)}`,
+    { parse_mode: "HTML", ...mainMenu() },
   );
 });
 
 bot.hears("🔥 Aksiyalar", async (ctx) => {
-  await ctx.reply(
-    "🔥 Hozir siz uchun aktiv maxsus aksiya yo'q.",
-    mainMenuKeyboard(),
-  );
+  await ctx.reply("🔥 Hozir siz uchun aktiv maxsus aksiya yo'q.", mainMenu());
 });
 
 bot.hears("🎁 Promokod", async (ctx) => {
-  ensureUser(ctx);
+  ensureUser(ctx.from);
   userState.set(ctx.from.id, { step: "awaiting_promo" });
-  await ctx.reply("🎁 Promokod\n\nPromokodni kiriting:", cancelKeyboard());
+  await ctx.reply("🎁 Promokod\n\nPromokodni kiriting:", cancelMenu());
 });
 
 bot.hears("➕ Balans to'ldirish", async (ctx) => {
-  ensureUser(ctx);
+  ensureUser(ctx.from);
   userState.set(ctx.from.id, { step: "awaiting_topup_method" });
   await ctx.reply(
     "💳 Balansni to'ldirish\n\nTo'lov usulini tanlang:",
-    topupMethodKeyboard(),
+    topupMethodMenu(),
   );
 });
 
 bot.hears(["⚡ Avto to'lov", "👤 Admin orqali"], async (ctx) => {
   const state = userState.get(ctx.from.id);
+  if (!state || state.step !== "awaiting_topup_method") {
+    return ctx.reply("Avval '➕ Balans to'ldirish' ni bosing.", mainMenu());
+  }
   const method = ctx.message.text.includes("Avto")
     ? "Avto to'lov"
     : "Admin orqali";
-  if (!state || state.step !== "awaiting_topup_method") {
-    return ctx.reply(
-      "Avval '➕ Balans to'ldirish' ni bosing.",
-      mainMenuKeyboard(),
-    );
-  }
-
   userState.set(ctx.from.id, { step: "awaiting_topup_amount", method });
-  await ctx.reply(
-    `Usul: *${escapeMd(method)}*\n\nTo'ldirmoqchi bo'lgan summani kiriting (masalan: \`50000\`, kamida 5 000 so'm):`,
-    { parse_mode: "Markdown", ...cancelKeyboard() },
+  return ctx.reply(
+    `Usul: <b>${escapeHtml(method)}</b>\n\n` +
+      `To'ldirmoqchi bo'lgan summani kiriting (masalan: <code>50000</code>, kamida 5 000 so'm):`,
+    { parse_mode: "HTML", ...cancelMenu() },
   );
 });
 
 bot.hears("🛒 Sotib olish", async (ctx) => {
-  if (isSpam(ctx.from.id)) return;
-  ensureUser(ctx);
+  ensureUser(ctx.from);
   userState.set(ctx.from.id, { step: "awaiting_mode" });
-  await ctx.reply("🎮 Rejimni tanlang:", modesKeyboard());
+  await ctx.reply("🎮 Rejimni tanlang:", modesMenu());
 });
 
 bot.hears("Anarxiya 🧨", async (ctx) => {
   userState.delete(ctx.from.id);
-  await ctx.reply("🧨 *Anarxiya* — Unban va rollarni tanlang:", {
-    parse_mode: "Markdown",
+  await ctx.reply("🧨 <b>Anarxiya</b> — Unban va rollarni tanlang:", {
+    parse_mode: "HTML",
     ...anarchyShopKeyboard(),
   });
 });
@@ -333,32 +372,34 @@ bot.action("back_modes", async (ctx) => {
   await ctx.editMessageText("🎮 Rejimni tanlang:").catch(() => {});
 });
 
-const buyRegex = new RegExp(`^buy_(${Object.keys(PRODUCTS).join("|")})$`);
+const buyPattern = new RegExp(`^buy_(${Object.keys(PRODUCTS).join("|")})$`);
 
-bot.action(buyRegex, async (ctx) => {
+bot.action(buyPattern, async (ctx) => {
   const key = ctx.match[1];
   const item = PRODUCTS[key];
-  const user = ensureUser(ctx);
+  await runUserLock(ctx.from.id, async () => {
+    const user = ensureUser(ctx.from);
+    if (Number(user.balance || 0) < item.price) {
+      await ctx
+        .answerCbQuery("Balans yetarli emas!", { show_alert: true })
+        .catch(() => {});
+      return ctx.reply(
+        `❌ Balansingiz yetarli emas.\n` +
+          `Kerak: <b>${escapeHtml(formatSum(item.price))}</b> (${escapeHtml(item.title)})\n` +
+          `Sizda: <b>${escapeHtml(formatSum(user.balance))}</b>\n\n` +
+          `Avval <b>➕ Balans to'ldirish</b> orqali hisobingizni to'ldiring.`,
+        { parse_mode: "HTML", ...mainMenu() },
+      );
+    }
 
-  if (user.balance < item.price) {
-    await ctx
-      .answerCbQuery("Balans yetarli emas!", { show_alert: true })
-      .catch(() => {});
+    userState.set(ctx.from.id, { step: "awaiting_buy_nick", productKey: key });
+    await ctx.answerCbQuery().catch(() => {});
     return ctx.reply(
-      `❌ Balansingiz yetarli emas.\n` +
-        `Kerak: *${escapeMd(formatSum(item.price))}* (${escapeMd(item.title)})\n` +
-        `Sizda: *${escapeMd(formatSum(user.balance))}*\n\n` +
-        `Avval *➕ Balans to'ldirish* orqali hisobingizni to'ldiring.`,
-      { parse_mode: "Markdown", ...mainMenuKeyboard() },
+      `Tanlandi: <b>${escapeHtml(item.title)}</b> (${escapeHtml(formatSum(item.price))})\n` +
+        `Minecraft nikingizni yozing (masalan: <code>_makhmudov</code>):`,
+      { parse_mode: "HTML", ...cancelMenu() },
     );
-  }
-
-  userState.set(ctx.from.id, { step: "awaiting_buy_nick", productKey: key });
-  await ctx.answerCbQuery().catch(() => {});
-  return ctx.reply(
-    `Tanlandi: *${escapeMd(item.title)}* (${escapeMd(formatSum(item.price))})\nMinecraft nikingizni yozing (masalan: \`_makhmudov\`):`,
-    { parse_mode: "Markdown", ...cancelKeyboard() },
-  );
+  });
 });
 
 bot.on("text", async (ctx) => {
@@ -368,164 +409,166 @@ bot.on("text", async (ctx) => {
   const state = userState.get(ctx.from.id);
   if (!state) return;
 
-  const user = ensureUser(ctx);
+  await runUserLock(ctx.from.id, async () => {
+    const user = ensureUser(ctx.from);
+    const uid = String(ctx.from.id);
 
-  if (state.step === "awaiting_promo") {
-    const code = text.toUpperCase();
-    const reward = PROMO_CODES[code];
-    const usedByUser = store.usedPromos[String(ctx.from.id)] || [];
+    if (state.step === "awaiting_promo") {
+      const code = text.toUpperCase();
+      const reward = PROMO_CODES[code];
+      const used = store.usedPromos[uid] || [];
 
-    if (!reward) {
-      return ctx.reply(
-        "❌ Promokod noto'g'ri yoki muddati tugagan. Qayta kiriting yoki '⬅️ Bekor qilish' bosing.",
-        cancelKeyboard(),
-      );
-    }
+      if (!reward) {
+        return ctx.reply(
+          "❌ Promokod noto'g'ri yoki muddati tugagan. Qayta kiriting yoki '⬅️ Bekor qilish' bosing.",
+          cancelMenu(),
+        );
+      }
+      if (used.includes(code)) {
+        return ctx.reply(
+          "❌ Siz bu promokodni allaqachon ishlatgansiz.",
+          mainMenu(),
+        );
+      }
 
-    if (usedByUser.includes(code)) {
-      return ctx.reply(
-        "❌ Siz bu promokodni allaqachon ishlatgansiz.",
-        mainMenuKeyboard(),
-      );
-    }
-
-    user.balance = Number(user.balance || 0) + reward;
-    store.usedPromos[String(ctx.from.id)] = [...usedByUser, code];
-    saveStore(store, true);
-    userState.delete(ctx.from.id);
-
-    return ctx.reply(
-      `✅ Promokod qabul qilindi! Balansingizga *+${escapeMd(formatSum(reward))}* qo'shildi.\n💰 Joriy balans: *${escapeMd(formatSum(user.balance))}*`,
-      { parse_mode: "Markdown", ...mainMenuKeyboard() },
-    );
-  }
-
-  if (state.step === "awaiting_topup_amount") {
-    const amount = Number(text.replace(/\s+/g, ""));
-    if (!Number.isFinite(amount) || amount < 5000 || amount > 10000000) {
-      return ctx.reply(
-        "❌ Noto'g'ri summa. 5 000 dan 10 000 000 so'mgacha raqam kiriting.",
-        cancelKeyboard(),
-      );
-    }
-
-    userState.set(ctx.from.id, {
-      step: "awaiting_topup_nick",
-      method: state.method,
-      amount,
-    });
-
-    return ctx.reply(
-      `Summa: *${escapeMd(formatSum(amount))}*\nMinecraft nikingizni kiriting:`,
-      { parse_mode: "Markdown", ...cancelKeyboard() },
-    );
-  }
-
-  if (state.step === "awaiting_topup_nick") {
-    if (!/^[a-zA-Z0-9_]{3,16}$/.test(text)) {
-      return ctx.reply(
-        "❌ Noto'g'ri nik. Faqat lotin harflari, raqam va `_` (3–16 belgi) kiriting.",
-        cancelKeyboard(),
-      );
-    }
-
-    userState.set(ctx.from.id, {
-      step: "awaiting_topup_receipt",
-      method: state.method,
-      amount: state.amount,
-      nick: text,
-    });
-
-    return ctx.reply(
-      `💳 *Balans to'ldirish*\n` +
-        `Usul: ${escapeMd(state.method)}\n` +
-        `Summa: *${escapeMd(formatSum(state.amount))}*\n` +
-        `Nik: *${escapeMd(text)}*\n\n` +
-        `Karta / rekvizit:\n\`${escapeMd(CARD_INFO)}\`\n\n` +
-        `To'lov qilgach, chek rasmini yuboring.`,
-      { parse_mode: "Markdown", ...cancelKeyboard() },
-    );
-  }
-
-  if (state.step === "awaiting_buy_nick") {
-    if (!/^[a-zA-Z0-9_]{3,16}$/.test(text)) {
-      return ctx.reply(
-        "❌ Noto'g'ri nik. Faqat lotin harflari, raqam va `_` (3–16 belgi) kiriting.",
-        cancelKeyboard(),
-      );
-    }
-
-    const item = PRODUCTS[state.productKey];
-    if (!item || user.balance < item.price) {
+      user.balance = Number(user.balance || 0) + reward;
+      store.usedPromos[uid] = [...used, code];
+      await saveStore(store);
       userState.delete(ctx.from.id);
-      return ctx.reply("❌ Balans yetarli emas.", mainMenuKeyboard());
-    }
-
-    const orderId = `p_${ctx.from.id}_${Date.now()}`;
-    user.balance = Number(user.balance || 0) - item.price;
-
-    store.purchases[orderId] = {
-      userId: ctx.from.id,
-      username: user.username || "yo'q",
-      nick: text,
-      productKey: state.productKey,
-      amount: item.price,
-      status: "pending",
-      createdAt: new Date().toISOString(),
-    };
-    saveStore(store, true);
-    userState.delete(ctx.from.id);
-
-    const command = buildProductCommand(state.productKey, text);
-    try {
-      const resp = await sendRconCommand(command);
-      store.purchases[orderId].status = "delivered";
-      store.purchases[orderId].deliveredAt = new Date().toISOString();
-      saveStore(store, true);
-
-      await ctx.telegram.sendMessage(
-        adminId,
-        `✅ *Xarid bajarildi (RCON)*\n` +
-          `ID: \`${ctx.from.id}\`\n` +
-          `User: ${escapeMd(user.username || "yo'q")}\n` +
-          `Nik: *${escapeMd(text)}*\n` +
-          `Mahsulot: *${escapeMd(item.title)}* (${escapeMd(formatSum(item.price))})\n` +
-          `RCON: \`${escapeMd(resp || "OK")}\``,
-        { parse_mode: "Markdown" },
-      );
 
       return ctx.reply(
-        `🎉 Tabriklaymiz! *${escapeMd(item.title)}* *${escapeMd(text)}* nikiga berildi.\n💰 Qolgan balans: *${escapeMd(formatSum(user.balance))}*`,
-        { parse_mode: "Markdown", ...mainMenuKeyboard() },
-      );
-    } catch (err) {
-      console.error("RCON xatosi:", err?.message || err);
-      await ctx.telegram.sendMessage(
-        adminId,
-        `⚠️ *Xarid RCON kutmoqda*\n` +
-          `Buyurtma: \`${orderId}\`\n` +
-          `ID: \`${ctx.from.id}\`\n` +
-          `User: ${escapeMd(user.username || "yo'q")}\n` +
-          `Nik: *${escapeMd(text)}*\n` +
-          `Mahsulot: *${escapeMd(item.title)}* (${escapeMd(formatSum(item.price))})\n` +
-          `Buyruq: \`${escapeMd(command)}\``,
-        {
-          parse_mode: "Markdown",
-          ...Markup.inlineKeyboard([
-            [
-              Markup.button.callback("Tasdiqlash", `p_ok_${orderId}`),
-              Markup.button.callback("Rad etish", `p_no_${orderId}`),
-            ],
-          ]),
-        },
-      );
-
-      return ctx.reply(
-        `⏳ To'lov balansdan yechildi (*${escapeMd(formatSum(item.price))}*). Server bilan RCON aloqasi tekshirilmoqda, admin tez orada faollashtiradi.`,
-        { parse_mode: "Markdown", ...mainMenuKeyboard() },
+        `✅ Promokod qabul qilindi! Balansingizga <b>+${escapeHtml(formatSum(reward))}</b> qo'shildi.\n` +
+          `💰 Joriy balans: <b>${escapeHtml(formatSum(user.balance))}</b>`,
+        { parse_mode: "HTML", ...mainMenu() },
       );
     }
-  }
+
+    if (state.step === "awaiting_topup_amount") {
+      const amount = Number(text.replace(/[\s_]+/g, ""));
+      if (!Number.isFinite(amount) || amount < 5000 || amount > 10000000) {
+        return ctx.reply(
+          "❌ Noto'g'ri summa. 5 000 dan 10 000 000 so'mgacha raqam kiriting.",
+          cancelMenu(),
+        );
+      }
+      userState.set(ctx.from.id, {
+        step: "awaiting_topup_nick",
+        method: state.method,
+        amount,
+      });
+      return ctx.reply(
+        `Summa: <b>${escapeHtml(formatSum(amount))}</b>\nMinecraft nikingizni kiriting:`,
+        { parse_mode: "HTML", ...cancelMenu() },
+      );
+    }
+
+    if (state.step === "awaiting_topup_nick") {
+      if (!NICK_REGEX.test(text)) {
+        return ctx.reply(
+          "❌ Noto'g'ri nik. Faqat lotin harflari, raqam va <code>_</code> (3–16 belgi) kiriting.",
+          { parse_mode: "HTML", ...cancelMenu() },
+        );
+      }
+      userState.set(ctx.from.id, {
+        step: "awaiting_topup_receipt",
+        method: state.method,
+        amount: state.amount,
+        nick: text,
+      });
+      return ctx.reply(
+        `💳 <b>Balans to'ldirish</b>\n` +
+          `Usul: ${escapeHtml(state.method)}\n` +
+          `Summa: <b>${escapeHtml(formatSum(state.amount))}</b>\n` +
+          `Nik: <b>${escapeHtml(text)}</b>\n\n` +
+          `Karta / rekvizit:\n<code>${escapeHtml(CARD_INFO)}</code>\n\n` +
+          `To'lov qilgach, chek rasmini yuboring.`,
+        { parse_mode: "HTML", ...cancelMenu() },
+      );
+    }
+
+    if (state.step === "awaiting_buy_nick") {
+      if (!NICK_REGEX.test(text)) {
+        return ctx.reply(
+          "❌ Noto'g'ri nik. Faqat lotin harflari, raqam va <code>_</code> (3–16 belgi) kiriting.",
+          { parse_mode: "HTML", ...cancelMenu() },
+        );
+      }
+
+      const item = PRODUCTS[state.productKey];
+      if (!item || Number(user.balance || 0) < item.price) {
+        userState.delete(ctx.from.id);
+        return ctx.reply("❌ Balans yetarli emas.", mainMenu());
+      }
+
+      const orderId = `p_${ctx.from.id}_${Date.now()}`;
+      user.balance = Number(user.balance || 0) - item.price;
+
+      store.purchases[orderId] = {
+        userId: ctx.from.id,
+        username: user.username || "yo'q",
+        nick: text,
+        productKey: state.productKey,
+        amount: item.price,
+        status: "pending",
+        createdAt: new Date().toISOString(),
+      };
+      await saveStore(store);
+      userState.delete(ctx.from.id);
+
+      const command = buildCommand(state.productKey, text);
+      try {
+        const resp = await sendRconCommand(command);
+        store.purchases[orderId].status = "delivered";
+        store.purchases[orderId].deliveredAt = new Date().toISOString();
+        await saveStore(store);
+
+        await notifyAdmins(
+          ctx.telegram,
+          `✅ <b>Xarid bajarildi (RCON)</b>\n` +
+            `ID: <code>${ctx.from.id}</code>\n` +
+            `User: ${escapeHtml(user.username || "yo'q")}\n` +
+            `Nik: <b>${escapeHtml(text)}</b>\n` +
+            `Mahsulot: <b>${escapeHtml(item.title)}</b> (${escapeHtml(formatSum(item.price))})\n` +
+            `RCON: <code>${escapeHtml(resp || "OK")}</code>`,
+          { parse_mode: "HTML" },
+        );
+
+        return ctx.reply(
+          `🎉 Tabriklaymiz! <b>${escapeHtml(item.title)}</b> <b>${escapeHtml(text)}</b> nikiga berildi.\n` +
+            `💰 Qolgan balans: <b>${escapeHtml(formatSum(user.balance))}</b>`,
+          { parse_mode: "HTML", ...mainMenu() },
+        );
+      } catch (err) {
+        console.error("RCON error:", err?.message || err);
+        await notifyAdmins(
+          ctx.telegram,
+          `⚠️ <b>Xarid RCON kutmoqda</b>\n` +
+            `Buyurtma: <code>${escapeHtml(orderId)}</code>\n` +
+            `ID: <code>${ctx.from.id}</code>\n` +
+            `User: ${escapeHtml(user.username || "yo'q")}\n` +
+            `Nik: <b>${escapeHtml(text)}</b>\n` +
+            `Mahsulot: <b>${escapeHtml(item.title)}</b> (${escapeHtml(formatSum(item.price))})\n` +
+            `Buyruq: <code>${escapeHtml(command)}</code>\n` +
+            `Sabab: <code>${escapeHtml(err?.message || "RCON error")}</code>`,
+          {
+            parse_mode: "HTML",
+            ...Markup.inlineKeyboard([
+              [
+                Markup.button.callback("Tasdiqlash", `p_ok_${orderId}`),
+                Markup.button.callback("Rad etish", `p_no_${orderId}`),
+              ],
+            ]),
+          },
+        );
+
+        return ctx.reply(
+          `⏳ To'lov balansdan yechildi (<b>${escapeHtml(formatSum(item.price))}</b>). ` +
+            `Server bilan RCON aloqasi tekshirilmoqda, admin tez orada faollashtiradi.`,
+          { parse_mode: "HTML", ...mainMenu() },
+        );
+      }
+    }
+  });
 });
 
 bot.on("photo", async (ctx) => {
@@ -533,51 +576,55 @@ bot.on("photo", async (ctx) => {
   if (!state || state.step !== "awaiting_topup_receipt") {
     return ctx.reply(
       "Avval '➕ Balans to'ldirish' orqali summa va nik kiriting.",
-      mainMenuKeyboard(),
+      mainMenu(),
     );
   }
 
-  const user = ensureUser(ctx);
-  const topupId = `t_${ctx.from.id}_${Date.now()}`;
-  const photo = ctx.message.photo.at(-1);
+  await runUserLock(ctx.from.id, async () => {
+    const user = ensureUser(ctx.from);
+    const topupId = `t_${ctx.from.id}_${Date.now()}`;
+    const photo = ctx.message.photo.at(-1);
 
-  store.topups[topupId] = {
-    userId: ctx.from.id,
-    username: user.username || "yo'q",
-    nick: state.nick,
-    method: state.method,
-    amount: state.amount,
-    status: "pending",
-    createdAt: new Date().toISOString(),
-  };
-  saveStore(store, true);
-  userState.delete(ctx.from.id);
+    store.topups[topupId] = {
+      userId: ctx.from.id,
+      username: user.username || "yo'q",
+      nick: state.nick,
+      method: state.method,
+      amount: state.amount,
+      status: "pending",
+      createdAt: new Date().toISOString(),
+    };
+    await saveStore(store);
+    userState.delete(ctx.from.id);
 
-  await ctx.telegram.sendPhoto(adminId, photo.file_id, {
-    caption:
-      `💳 Yangi balans to'ldirish\n` +
-      `ID: ${ctx.from.id}\n` +
-      `User: ${ctx.from.first_name || ""} (${user.username || "yo'q"})\n` +
-      `Nik: ${state.nick}\n` +
-      `Usul: ${state.method}\n` +
-      `Summa: ${formatSum(state.amount)}`,
-    ...Markup.inlineKeyboard([
-      [
-        Markup.button.callback("Tasdiqlash", `t_ok_${topupId}`),
-        Markup.button.callback("Rad etish", `t_no_${topupId}`),
-      ],
-    ]),
+    await notifyAdminsPhoto(ctx.telegram, photo.file_id, {
+      caption:
+        `💳 Yangi balans to'ldirish\n` +
+        `ID: ${ctx.from.id}\n` +
+        `User: ${ctx.from.first_name || ""} (${user.username || "yo'q"})\n` +
+        `Nik: ${state.nick}\n` +
+        `Usul: ${state.method}\n` +
+        `Summa: ${formatSum(state.amount)}`,
+      ...Markup.inlineKeyboard([
+        [
+          Markup.button.callback("Tasdiqlash", `t_ok_${topupId}`),
+          Markup.button.callback("Rad etish", `t_no_${topupId}`),
+        ],
+      ]),
+    });
+
+    return ctx.reply(
+      "✅ Chek adminga yuborildi. Tasdiqlanishini kuting.",
+      mainMenu(),
+    );
   });
-
-  return ctx.reply(
-    "✅ Chek adminga yuborildi. Tasdiqlanishini kuting.",
-    mainMenuKeyboard(),
-  );
 });
 
 bot.action(/^t_ok_(.+)$/, async (ctx) => {
-  if (ctx.from.id !== adminId) {
-    return ctx.answerCbQuery("Ruxsat yo'q", { show_alert: true });
+  if (!isAdmin(ctx.from.id)) {
+    return ctx
+      .answerCbQuery("Ruxsat yo'q", { show_alert: true })
+      .catch(() => {});
   }
   const topupId = ctx.match[1];
   const topup = store.topups[topupId];
@@ -587,31 +634,38 @@ bot.action(/^t_ok_(.+)$/, async (ctx) => {
       .catch(() => {});
   }
 
-  const targetUser = store.users[String(topup.userId)] || { balance: 0 };
-  targetUser.balance = Number(targetUser.balance || 0) + Number(topup.amount);
-  store.users[String(topup.userId)] = targetUser;
+  const uid = String(topup.userId);
+  const target = store.users[uid] || {
+    balance: 0,
+    username: null,
+    firstName: "User",
+  };
+  target.balance = Number(target.balance || 0) + Number(topup.amount || 0);
+  store.users[uid] = target;
   topup.status = "approved";
   topup.approvedAt = new Date().toISOString();
-  saveStore(store, true);
+  await saveStore(store);
 
+  const baseCaption = ctx.callbackQuery.message?.caption || "";
   await ctx
-    .editMessageCaption(
-      `${ctx.callbackQuery.message.caption}\n\n✅ HOLAT: TASDIQLANDI`,
-    )
+    .editMessageCaption(`${baseCaption}\n\n✅ HOLAT: TASDIQLANDI`)
     .catch(() => {});
   await ctx.telegram
     .sendMessage(
       topup.userId,
-      `✅ Balansingiz *+${escapeMd(formatSum(topup.amount))}* ga to'ldirildi!\n💰 Joriy balans: *${escapeMd(formatSum(targetUser.balance))}*`,
-      { parse_mode: "Markdown" },
+      `✅ Balansingiz <b>+${escapeHtml(formatSum(topup.amount))}</b> ga to'ldirildi!\n` +
+        `💰 Joriy balans: <b>${escapeHtml(formatSum(target.balance))}</b>`,
+      { parse_mode: "HTML" },
     )
     .catch(() => {});
   return ctx.answerCbQuery("Balans qo'shildi!").catch(() => {});
 });
 
 bot.action(/^t_no_(.+)$/, async (ctx) => {
-  if (ctx.from.id !== adminId) {
-    return ctx.answerCbQuery("Ruxsat yo'q", { show_alert: true });
+  if (!isAdmin(ctx.from.id)) {
+    return ctx
+      .answerCbQuery("Ruxsat yo'q", { show_alert: true })
+      .catch(() => {});
   }
   const topupId = ctx.match[1];
   const topup = store.topups[topupId];
@@ -622,12 +676,11 @@ bot.action(/^t_no_(.+)$/, async (ctx) => {
   }
 
   topup.status = "rejected";
-  saveStore(store, true);
+  await saveStore(store);
 
+  const baseCaption = ctx.callbackQuery.message?.caption || "";
   await ctx
-    .editMessageCaption(
-      `${ctx.callbackQuery.message.caption}\n\n❌ HOLAT: RAD ETILDI`,
-    )
+    .editMessageCaption(`${baseCaption}\n\n❌ HOLAT: RAD ETILDI`)
     .catch(() => {});
   await ctx.telegram
     .sendMessage(topup.userId, "❌ Balans to'ldirish so'rovi rad etildi.")
@@ -636,8 +689,10 @@ bot.action(/^t_no_(.+)$/, async (ctx) => {
 });
 
 bot.action(/^p_ok_(.+)$/, async (ctx) => {
-  if (ctx.from.id !== adminId) {
-    return ctx.answerCbQuery("Ruxsat yo'q", { show_alert: true });
+  if (!isAdmin(ctx.from.id)) {
+    return ctx
+      .answerCbQuery("Ruxsat yo'q", { show_alert: true })
+      .catch(() => {});
   }
   const orderId = ctx.match[1];
   const order = store.purchases[orderId];
@@ -648,36 +703,44 @@ bot.action(/^p_ok_(.+)$/, async (ctx) => {
   }
 
   const item = PRODUCTS[order.productKey];
-  const command = buildProductCommand(order.productKey, order.nick);
+  const command = buildCommand(order.productKey, order.nick);
+
   try {
     const resp = await sendRconCommand(command);
     order.status = "delivered";
-    saveStore(store, true);
+    order.deliveredAt = new Date().toISOString();
+    await saveStore(store);
 
+    const baseText = ctx.callbackQuery.message?.text || "";
     await ctx
-      .editMessageText(
-        `${ctx.callbackQuery.message.text}\n\n✅ RCON YUBORILDI: ${resp || "OK"}`,
-      )
+      .editMessageText(`${baseText}\n\n✅ RCON YUBORILDI: ${resp || "OK"}`)
       .catch(() => {});
     await ctx.telegram
       .sendMessage(
         order.userId,
-        `✅ *${escapeMd(item.title)}* *${escapeMd(order.nick)}* nikiga faollashtirildi!`,
-        { parse_mode: "Markdown" },
+        `✅ <b>${escapeHtml(item.title)}</b> <b>${escapeHtml(order.nick)}</b> nikiga faollashtirildi!`,
+        { parse_mode: "HTML" },
       )
       .catch(() => {});
     return ctx.answerCbQuery("Berildi!").catch(() => {});
   } catch (err) {
-    console.error("RCON retry xatosi:", err?.message || err);
+    console.error("RCON retry error:", err?.message || err);
     return ctx
-      .answerCbQuery("RCON hali ham ulanmadi", { show_alert: true })
+      .answerCbQuery(
+        `RCON xato: ${String(err?.message || "ulanmadi").slice(0, 80)}`,
+        {
+          show_alert: true,
+        },
+      )
       .catch(() => {});
   }
 });
 
 bot.action(/^p_no_(.+)$/, async (ctx) => {
-  if (ctx.from.id !== adminId) {
-    return ctx.answerCbQuery("Ruxsat yo'q", { show_alert: true });
+  if (!isAdmin(ctx.from.id)) {
+    return ctx
+      .answerCbQuery("Ruxsat yo'q", { show_alert: true })
+      .catch(() => {});
   }
   const orderId = ctx.match[1];
   const order = store.purchases[orderId];
@@ -687,22 +750,26 @@ bot.action(/^p_no_(.+)$/, async (ctx) => {
       .catch(() => {});
   }
 
-  const targetUser = store.users[String(order.userId)] || { balance: 0 };
-  targetUser.balance = Number(targetUser.balance || 0) + Number(order.amount);
-  store.users[String(order.userId)] = targetUser;
+  const uid = String(order.userId);
+  const target = store.users[uid] || {
+    balance: 0,
+    username: null,
+    firstName: "User",
+  };
+  target.balance = Number(target.balance || 0) + Number(order.amount || 0);
+  store.users[uid] = target;
   order.status = "refunded";
-  saveStore(store, true);
+  await saveStore(store);
 
+  const baseText = ctx.callbackQuery.message?.text || "";
   await ctx
-    .editMessageText(
-      `${ctx.callbackQuery.message.text}\n\n↩️ RAD ETILDI VA BALANS QAYTARILDI`,
-    )
+    .editMessageText(`${baseText}\n\n↩️ RAD ETILDI VA BALANS QAYTARILDI`)
     .catch(() => {});
   await ctx.telegram
     .sendMessage(
       order.userId,
-      `↩️ Xarid bekor qilindi, *${escapeMd(formatSum(order.amount))}* balansingizga qaytarildi.`,
-      { parse_mode: "Markdown" },
+      `↩️ Xarid bekor qilindi, <b>${escapeHtml(formatSum(order.amount))}</b> balansingizga qaytarildi.`,
+      { parse_mode: "HTML" },
     )
     .catch(() => {});
   return ctx.answerCbQuery("Qaytarildi").catch(() => {});
@@ -716,19 +783,30 @@ process.on("uncaughtException", (err) => {
   console.error("Uncaught Exception:", err);
 });
 
-http
-  .createServer((req, res) => {
-    res.writeHead(200, { "Content-Type": "text/plain" });
-    res.end("OK");
-  })
-  .listen(Number(PORT), () => {
-    console.log(`HTTP ping server :${PORT}`);
-  });
+const server = http.createServer((req, res) => {
+  res.writeHead(200, { "Content-Type": "text/plain" });
+  res.end("OK");
+});
+
+server.listen(Number(PORT) || 3000, () => {
+  console.log(
+    `HTTP ping server :${Number(PORT) || 3000} (admin: ${PRIMARY_ADMIN_ID})`,
+  );
+});
 
 bot
   .launch({ dropPendingUpdates: true })
   .then(() => console.log("ECLIPSIA bot ishga tushdi."))
-  .catch((err) => console.error("Launch xato:", err));
+  .catch((err) => {
+    console.error("Launch error:", err);
+    process.exit(1);
+  });
 
-process.once("SIGINT", () => bot.stop("SIGINT"));
-process.once("SIGTERM", () => bot.stop("SIGTERM"));
+function shutdown(signal) {
+  console.log(`Shutting down (${signal})...`);
+  bot.stop(signal);
+  server.close(() => process.exit(0));
+}
+
+process.once("SIGINT", () => shutdown("SIGINT"));
+process.once("SIGTERM", () => shutdown("SIGTERM"));
