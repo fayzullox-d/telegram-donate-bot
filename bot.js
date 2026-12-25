@@ -8,40 +8,97 @@ import { Telegraf, Markup } from "telegraf";
 import { Rcon } from "rcon-client";
 
 const {
-  BOT_TOKEN,
-  ADMIN_ID,
-  CARD_INFO,
-  RCON_HOST,
-  RCON_PORT,
-  RCON_PASSWORD,
+  BOT_TOKEN = "9145597230:AAGJMMd9UigX_1vSL6lg3cANYZkF7mert9w",
+  ADMIN_ID = "7051395267",
+  CARD_INFO = "coardhaqidayoq",
+  RCON_HOST = "articraft-uz.play.hosting",
+  RCON_PORT = "20810",
+  RCON_PASSWORD = "asdihasdoy8bf07ga9s7d0q87r0quw098r8970-3i59a4d+a29sd9a8sd1+6as2d++a84d5as-as5d-a8s+5dasd+95asd+85asdaihbuysdcbincopdncpioabsndoausbfaaisounasoassl",
   PORT = 3000,
 } = process.env;
 
 if (!BOT_TOKEN || !ADMIN_ID || !RCON_HOST || !RCON_PASSWORD) {
-  console.error("Xato: Environment Variables to'liq emas.");
+  console.error("Xato: Konfiguratsiya to'liq emas.");
   process.exit(1);
 }
 
 const adminId = Number(ADMIN_ID);
 const ORDERS_FILE = path.resolve("./orders.json");
 
-// LuckPerms guruh nomlari serveringizdagi bilan bir xil bo'lsin (60 ming - 300 ming)
-const DONATES = {
-  helper: { title: "Helper", price: "60 000 so'm", group: "helper" },
+// Mahsulotlar: 5 000 so'mlik Unban + 11 ta rol (60 000 - 300 000 so'm)
+const PRODUCTS = {
+  unban: {
+    title: "Unban",
+    price: "5 000 so'm",
+    kind: "unban",
+    command: (nick) => `unban ${nick}`,
+  },
+  helper: {
+    title: "Helper",
+    price: "60 000 so'm",
+    kind: "role",
+    command: (nick) => `lp user ${nick} parent add helper`,
+  },
   reklamachi: {
     title: "Reklamachi",
     price: "75 000 so'm",
-    group: "reklamachi",
+    kind: "role",
+    command: (nick) => `lp user ${nick} parent add reklamachi`,
   },
-  musicant: { title: "Musicant", price: "85 000 so'm", group: "musicant" },
-  streamer: { title: "Streamer", price: "95 000 so'm", group: "streamer" },
-  moder: { title: "Moder", price: "110 000 so'm", group: "moder" },
-  stmoder: { title: "St.Moder", price: "135 000 so'm", group: "stmoder" },
-  adminjon: { title: "Adminjon", price: "160 000 so'm", group: "adminjon" },
-  admin: { title: "Admin", price: "190 000 so'm", group: "admin" },
-  developer: { title: "Developer", price: "230 000 so'm", group: "developer" },
-  asoschi: { title: "Asoschi", price: "265 000 so'm", group: "asoschi" },
-  owner: { title: "Owner", price: "300 000 so'm", group: "owner" },
+  musicant: {
+    title: "Musicant",
+    price: "85 000 so'm",
+    kind: "role",
+    command: (nick) => `lp user ${nick} parent add musicant`,
+  },
+  streamer: {
+    title: "Streamer",
+    price: "95 000 so'm",
+    kind: "role",
+    command: (nick) => `lp user ${nick} parent add streamer`,
+  },
+  moder: {
+    title: "Moder",
+    price: "110 000 so'm",
+    kind: "role",
+    command: (nick) => `lp user ${nick} parent add moder`,
+  },
+  stmoder: {
+    title: "St.Moder",
+    price: "135 000 so'm",
+    kind: "role",
+    command: (nick) => `lp user ${nick} parent add stmoder`,
+  },
+  adminjon: {
+    title: "Adminjon",
+    price: "160 000 so'm",
+    kind: "role",
+    command: (nick) => `lp user ${nick} parent add adminjon`,
+  },
+  admin: {
+    title: "Admin",
+    price: "190 000 so'm",
+    kind: "role",
+    command: (nick) => `lp user ${nick} parent add admin`,
+  },
+  developer: {
+    title: "Developer",
+    price: "230 000 so'm",
+    kind: "role",
+    command: (nick) => `lp user ${nick} parent add developer`,
+  },
+  asoschi: {
+    title: "Asoschi",
+    price: "265 000 so'm",
+    kind: "role",
+    command: (nick) => `lp user ${nick} parent add asoschi`,
+  },
+  owner: {
+    title: "Owner",
+    price: "300 000 so'm",
+    kind: "role",
+    command: (nick) => `lp user ${nick} parent add owner`,
+  },
 };
 
 function loadOrders() {
@@ -76,22 +133,31 @@ async function sendRconCommand(command) {
   }
 }
 
-function donateKeyboard() {
-  const keys = Object.keys(DONATES);
-  const rows = [];
-  for (let i = 0; i < keys.length; i += 2) {
-    const k1 = keys[i];
-    const k2 = keys[i + 1];
+function shopKeyboard() {
+  const keys = Object.keys(PRODUCTS);
+  const rows = [
+    [
+      Markup.button.callback(
+        `${PRODUCTS.unban.title} — ${PRODUCTS.unban.price}`,
+        "buy_unban",
+      ),
+    ],
+  ];
+
+  const roleKeys = keys.filter((k) => k !== "unban");
+  for (let i = 0; i < roleKeys.length; i += 2) {
+    const k1 = roleKeys[i];
+    const k2 = roleKeys[i + 1];
     const row = [
       Markup.button.callback(
-        `${DONATES[k1].title} — ${DONATES[k1].price}`,
+        `${PRODUCTS[k1].title} — ${PRODUCTS[k1].price}`,
         `buy_${k1}`,
       ),
     ];
     if (k2) {
       row.push(
         Markup.button.callback(
-          `${DONATES[k2].title} — ${DONATES[k2].price}`,
+          `${PRODUCTS[k2].title} — ${PRODUCTS[k2].price}`,
           `buy_${k2}`,
         ),
       );
@@ -104,18 +170,18 @@ function donateKeyboard() {
 bot.start((ctx) => {
   userState.delete(ctx.from.id);
   return ctx.reply(
-    "ECLIPSIA Donat Do'koni!\nSotib olmoqchi bo'lgan rolni tanlang:",
-    donateKeyboard(),
+    "ECLIPSIA Donat Do'koni!\nUnban yoki rolni tanlang:",
+    shopKeyboard(),
   );
 });
 
-const donateRegex = new RegExp(`^buy_(${Object.keys(DONATES).join("|")})$`);
+const buyRegex = new RegExp(`^buy_(${Object.keys(PRODUCTS).join("|")})$`);
 
-bot.action(donateRegex, async (ctx) => {
+bot.action(buyRegex, async (ctx) => {
   const key = ctx.match[1];
-  const item = DONATES[key];
+  const item = PRODUCTS[key];
 
-  userState.set(ctx.from.id, { step: "awaiting_nick", donateKey: key });
+  userState.set(ctx.from.id, { step: "awaiting_nick", productKey: key });
   await ctx.answerCbQuery();
   return ctx.reply(
     `Tanlandi: *${item.title}* (${item.price})\nMinecraft nikingizni yozing (masalan: \`_makhmudov\`):`,
@@ -134,15 +200,15 @@ bot.on("text", async (ctx) => {
     );
   }
 
-  const item = DONATES[state.donateKey];
+  const item = PRODUCTS[state.productKey];
   userState.set(ctx.from.id, {
     step: "awaiting_receipt",
-    donateKey: state.donateKey,
+    productKey: state.productKey,
     nick,
   });
 
   return ctx.reply(
-    `Rol: *${item.title}* (${item.price})\nNik: *${nick}*\n\nKarta / rekvizit:\n\`${CARD_INFO || "Kiritilmagan"}\`\n\nTo'lov qilgach, chek rasmini yuboring.`,
+    `Xizmat: *${item.title}* (${item.price})\nNik: *${nick}*\n\nKarta / rekvizit:\n\`${CARD_INFO}\`\n\nTo'lov qilgach, chek rasmini yuboring.`,
     { parse_mode: "Markdown" },
   );
 });
@@ -150,18 +216,18 @@ bot.on("text", async (ctx) => {
 bot.on("photo", async (ctx) => {
   const state = userState.get(ctx.from.id);
   if (!state || state.step !== "awaiting_receipt") {
-    return ctx.reply("Avval /start bosib rol tanlang va nikingizni yozing.");
+    return ctx.reply("Avval /start bosib xizmat tanlang va nikingizni yozing.");
   }
 
   const orderId = `${ctx.from.id}_${Date.now()}`;
-  const item = DONATES[state.donateKey];
+  const item = PRODUCTS[state.productKey];
   const photo = ctx.message.photo.at(-1);
 
   orders[orderId] = {
     userId: ctx.from.id,
     username: ctx.from.username ? `@${ctx.from.username}` : "yo'q",
     nick: state.nick,
-    donateKey: state.donateKey,
+    productKey: state.productKey,
     status: "pending",
     createdAt: new Date().toISOString(),
   };
@@ -170,10 +236,10 @@ bot.on("photo", async (ctx) => {
 
   await ctx.telegram.sendPhoto(adminId, photo.file_id, {
     caption:
-      `Yangi donat (#${orderId})\n` +
+      `Yangi buyurtma (#${orderId})\n` +
       `User: ${ctx.from.first_name} (${orders[orderId].username})\n` +
       `Nik: ${state.nick}\n` +
-      `Rol: ${item.title} (${item.price})`,
+      `Xizmat: ${item.title} (${item.price})`,
     ...Markup.inlineKeyboard([
       [
         Markup.button.callback("Tasdiqlash", `approve_${orderId}`),
@@ -197,8 +263,8 @@ bot.action(/^approve_(.+)$/, async (ctx) => {
     });
   }
 
-  const item = DONATES[order.donateKey];
-  const command = `lp user ${order.nick} parent add ${item.group}`;
+  const item = PRODUCTS[order.productKey];
+  const command = item.command(order.nick);
 
   try {
     const resp = await sendRconCommand(command);
@@ -211,13 +277,13 @@ bot.action(/^approve_(.+)$/, async (ctx) => {
     );
     await ctx.telegram.sendMessage(
       order.userId,
-      `Tabriklaymiz! *${item.title}* roli *${order.nick}* nikiga berildi.`,
+      `Tabriklaymiz! *${item.title}* *${order.nick}* nikiga faollashtirildi.`,
       { parse_mode: "Markdown" },
     );
-    return ctx.answerCbQuery("Berildi!");
+    return ctx.answerCbQuery("Bajarildi!");
   } catch (err) {
     console.error("RCON xatosi:", err);
-    return ctx.answerCbQuery("RCON xatosi! IP/port/parolni tekshiring.", {
+    return ctx.answerCbQuery("RCON xatosi! Port/parol/firewallni tekshiring.", {
       show_alert: true,
     });
   }
