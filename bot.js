@@ -977,29 +977,50 @@ process.on("uncaughtException", (err) => {
   console.error("Uncaught Exception:", err);
 });
 
+const listenPort = Number(PORT) || 3000;
 const server = http.createServer((req, res) => {
-  res.writeHead(200, { "Content-Type": "text/plain" });
-  res.end("OK");
+  if (req.url === "/health") {
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ status: "ok", uptime: process.uptime() }));
+    return;
+  }
+  res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
+  res.end("ECLIPSIA bot 24/7 ishlayapti");
 });
 
-server.listen(Number(PORT) || 3000, () => {
-  console.log(
-    `HTTP ping server :${Number(PORT) || 3000} (admin: ${PRIMARY_ADMIN_ID})`,
-  );
+server.listen(listenPort, () => {
+  console.log(`HTTP ping server :${listenPort} (admin: ${PRIMARY_ADMIN_ID})`);
 });
 
-bot
-  .launch({ dropPendingUpdates: true })
-  .then(() => console.log("ECLIPSIA bot ishga tushdi."))
-  .catch((err) => {
-    console.error("Launch error:", err);
-    process.exit(1);
-  });
+let isShuttingDown = false;
+
+async function startBotWithRetry() {
+  while (!isShuttingDown) {
+    try {
+      await bot.launch({ dropPendingUpdates: true });
+      console.log("ECLIPSIA bot ishga tushdi.");
+      return;
+    } catch (err) {
+      console.error(
+        "Launch error (5s da qayta uriniladi):",
+        err?.message || err,
+      );
+      await new Promise((r) => setTimeout(r, 5000));
+    }
+  }
+}
+
+startBotWithRetry();
 
 function shutdown(signal) {
+  if (isShuttingDown) return;
+  isShuttingDown = true;
   console.log(`Shutting down (${signal})...`);
-  bot.stop(signal);
+  try {
+    bot.stop(signal);
+  } catch {}
   server.close(() => process.exit(0));
+  setTimeout(() => process.exit(0), 5000).unref();
 }
 
 process.once("SIGINT", () => shutdown("SIGINT"));
